@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'loginTitle'             => 'Masuk ke STOQ',
+    'loginSubtitlePlatform'  => 'Panel Administrator Platform',
+    'loginSubtitleTenant'    => 'Kelola gudang dan inventori Anda',
+    'emailLabel'             => 'Email',
+    'passwordLabel'          => 'Password',
+    'loginButton'            => 'Masuk',
+    'invalidCredentials'     => 'Email atau password tidak sesuai.',
+    'tooManyAttempts'        => 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba lagi.',
+    'sessionTenantMismatch'  => 'Sesi tidak sesuai dengan tenant yang diakses. Silakan login kembali.',
+    'accountInactive'        => 'Akun Anda tidak aktif. Hubungi administrator.',
+    'mustChangePassword'     => 'Anda wajib mengganti password sementara sebelum melanjutkan.',
+    'unauthorized'           => 'Sesi Anda tidak valid. Silakan login kembali.',
+    'changePasswordTitle'    => 'Ubah Password',
+    'changePasswordSubtitle' => 'Gunakan minimal 8 karakter dengan kombinasi yang kuat.',
+    'currentPasswordLabel'   => 'Password Saat Ini',
+    'newPasswordLabel'       => 'Password Baru',
+    'confirmPasswordLabel'   => 'Konfirmasi Password Baru',
+    'currentPasswordInvalid' => 'Password saat ini tidak sesuai.',
+    'passwordTooShort'       => 'Password baru minimal 8 karakter.',
+    'passwordMismatch'       => 'Konfirmasi password baru tidak cocok.',
+    'passwordUpdated'        => 'Password berhasil diperbarui.',
+    'loggedOut'              => 'Anda telah keluar dari sistem.',
+];
