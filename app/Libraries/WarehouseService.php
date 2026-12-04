@@ -22,6 +22,14 @@ class WarehouseService
         $this->limits     = $limits ?? new PlanLimitService();
     }
 
+    private function forgetWarehouseCache(): void
+    {
+        $tenantId = TenantContext::id();
+        if ($tenantId !== null) {
+            PermissionService::forgetTenantWarehouses((int) $tenantId);
+        }
+    }
+
     /**
      * @return array{items: list<array<string, mixed>>, pager: \CodeIgniter\Pager\Pager}
      */
@@ -76,6 +84,7 @@ class WarehouseService
         ], true);
 
         $this->logger->log('warehouse.created', 'warehouse', $id, ['code' => $code], null, $actorUserId);
+        $this->forgetWarehouseCache();
 
         return ['ok' => true, 'id' => $id];
     }
@@ -106,6 +115,7 @@ class WarehouseService
         ]);
 
         $this->logger->log('warehouse.updated', 'warehouse', $id, ['code' => $code], null, $actorUserId);
+        $this->forgetWarehouseCache();
 
         return ['ok' => true];
     }
@@ -139,6 +149,7 @@ class WarehouseService
         ]);
 
         $this->logger->log('warehouse.archived', 'warehouse', $id, [], null, $actorUserId);
+        $this->forgetWarehouseCache();
 
         return ['ok' => true];
     }
@@ -167,6 +178,7 @@ class WarehouseService
         ]);
 
         $this->logger->log('warehouse.restored', 'warehouse', $id, [], null, $actorUserId);
+        $this->forgetWarehouseCache();
 
         return ['ok' => true];
     }
@@ -196,31 +208,26 @@ class WarehouseService
             ->where('ws.tenant_id', $tenantId)
             ->where('ws.warehouse_id', $id)
             ->orderBy('p.name', 'ASC')
+            ->limit(50)
             ->get()
             ->getResultArray();
 
-        $recentTransactions = [];
-        if ($db->tableExists('stock_transactions')) {
-            $recentTransactions = $db->table('stock_transactions')
-                ->where('tenant_id', $tenantId)
-                ->where('warehouse_id', $id)
-                ->orderBy('id', 'DESC')
-                ->limit(10)
-                ->get()
-                ->getResultArray();
-        }
+        $recentTransactions = $db->table('stock_transactions')
+            ->where('tenant_id', $tenantId)
+            ->where('warehouse_id', $id)
+            ->orderBy('id', 'DESC')
+            ->limit(10)
+            ->get()
+            ->getResultArray();
 
-        $assignedAdmins = [];
-        if ($db->tableExists('warehouse_user_access')) {
-            $assignedAdmins = $db->table('warehouse_user_access wua')
-                ->select('u.id, u.name, u.email, u.is_active')
-                ->join('users u', 'u.tenant_id = wua.tenant_id AND u.id = wua.user_id')
-                ->where('wua.tenant_id', $tenantId)
-                ->where('wua.warehouse_id', $id)
-                ->orderBy('u.name', 'ASC')
-                ->get()
-                ->getResultArray();
-        }
+        $assignedAdmins = $db->table('warehouse_user_access wua')
+            ->select('u.id, u.name, u.email, u.is_active')
+            ->join('users u', 'u.tenant_id = wua.tenant_id AND u.id = wua.user_id')
+            ->where('wua.tenant_id', $tenantId)
+            ->where('wua.warehouse_id', $id)
+            ->orderBy('u.name', 'ASC')
+            ->get()
+            ->getResultArray();
 
         return [
             'warehouse'           => $warehouse,
@@ -228,6 +235,20 @@ class WarehouseService
             'recent_transactions' => $recentTransactions,
             'assigned_admins'     => $assignedAdmins,
         ];
+    }
+
+    public function suggestCode(): string
+    {
+        $row = Database::connect()->table('warehouses')
+            ->select('MAX(CAST(SUBSTRING(code, 5) AS UNSIGNED)) AS max_num', false)
+            ->where('tenant_id', (int) TenantContext::id())
+            ->like('code', 'GDG-', 'after')
+            ->get()
+            ->getRowArray();
+
+        $next = max(1, (int) ($row['max_num'] ?? 0) + 1);
+
+        return 'GDG-' . str_pad((string) $next, 2, '0', STR_PAD_LEFT);
     }
 
     /**

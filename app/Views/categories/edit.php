@@ -7,7 +7,7 @@
 </div>
 
 <div class="card" style="max-width: 480px;">
-    <form method="post" action="/categories/<?= (int) $category['id'] ?>">
+    <form method="post" action="/categories/<?= esc($category['uuid']) ?>">
         <?= csrf_field() ?>
         <div class="form-group">
             <label class="form-label" for="name">Nama Kategori</label>

@@ -14,6 +14,7 @@ class ProductModel extends TenantModel
     protected $dateFormat       = 'datetime';
 
     protected $allowedFields = [
+        'uuid',
         'sku',
         'barcode',
         'name',
@@ -21,6 +22,8 @@ class ProductModel extends TenantModel
         'category_id',
         'unit_id',
         'default_min_stock',
+        'purchase_price',
+        'selling_price',
         'archived_at',
     ];
 }

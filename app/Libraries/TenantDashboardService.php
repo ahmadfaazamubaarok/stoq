@@ -50,7 +50,55 @@ class TenantDashboardService
             ];
         }
 
-        $stockRows = $db->table('warehouse_stocks ws')
+        $aggRows = $db->table('warehouse_stocks ws')
+            ->select(
+                'ws.warehouse_id, '
+                . 'COUNT(*) AS item_count, '
+                . 'COALESCE(SUM(ws.quantity), 0) AS total_qty, '
+                . 'SUM(CASE WHEN ws.quantity <= 0 THEN 1 ELSE 0 END) AS out_count, '
+                . 'SUM(CASE WHEN ws.quantity > 0 AND ws.min_stock > 0 AND ws.quantity <= ws.min_stock THEN 1 ELSE 0 END) AS low_count',
+                false
+            )
+            ->join('products p', 'p.tenant_id = ws.tenant_id AND p.id = ws.product_id')
+            ->where('ws.tenant_id', $tid)
+            ->whereIn('ws.warehouse_id', $warehouseIds)
+            ->where('p.archived_at IS NULL', null, false)
+            ->groupBy('ws.warehouse_id')
+            ->get()
+            ->getResultArray();
+
+        $aggByWh = [];
+        foreach ($aggRows as $r) {
+            $aggByWh[(int) $r['warehouse_id']] = $r;
+        }
+
+        $totalMilli         = 0;
+        $lowCount           = 0;
+        $outCount           = 0;
+        $warehouseSummaries = [];
+
+        foreach ($warehouses as $w) {
+            $wid    = (int) $w['id'];
+            $r      = $aggByWh[$wid] ?? null;
+            $milli  = $r !== null ? (int) round((float) $r['total_qty'] * 1000) : 0;
+            $whLow  = $r !== null ? (int) $r['low_count'] : 0;
+            $whOut  = $r !== null ? (int) $r['out_count'] : 0;
+            $totalMilli += $milli;
+            $lowCount   += $whLow;
+            $outCount   += $whOut;
+
+            $warehouseSummaries[] = [
+                'id'             => $wid,
+                'uuid'           => (string) ($w['uuid'] ?? ''),
+                'code'           => $w['code'],
+                'name'           => $w['name'],
+                'item_count'     => $r !== null ? (int) $r['item_count'] : 0,
+                'alert_count'    => $whLow + $whOut,
+                'total_quantity' => number_format($milli / 1000, 3, '.', ''),
+            ];
+        }
+
+        $lowItems = $db->table('warehouse_stocks ws')
             ->select('ws.warehouse_id, ws.product_id, ws.quantity, ws.min_stock, w.name AS warehouse_name, w.code AS warehouse_code, p.sku, p.name AS product_name, u.name AS unit_name, u.allow_decimal')
             ->join('warehouses w', 'w.tenant_id = ws.tenant_id AND w.id = ws.warehouse_id')
             ->join('products p', 'p.tenant_id = ws.tenant_id AND p.id = ws.product_id')
@@ -58,58 +106,16 @@ class TenantDashboardService
             ->where('ws.tenant_id', $tid)
             ->whereIn('ws.warehouse_id', $warehouseIds)
             ->where('p.archived_at IS NULL', null, false)
+            ->where('(ws.quantity <= 0 OR (ws.min_stock > 0 AND ws.quantity <= ws.min_stock))', null, false)
             ->orderBy('ws.quantity', 'ASC')
+            ->limit(10)
             ->get()
             ->getResultArray();
 
-        $totalMilli    = 0;
-        $lowCount      = 0;
-        $outCount      = 0;
-        $lowItems      = [];
-        $whAgg         = [];
-
-        foreach ($warehouses as $w) {
-            $whAgg[(int) $w['id']] = [
-                'id'            => (int) $w['id'],
-                'code'          => $w['code'],
-                'name'          => $w['name'],
-                'item_count'    => 0,
-                'total_milli'   => 0,
-                'alert_count'   => 0,
-            ];
+        foreach ($lowItems as &$row) {
+            $row['stock_status'] = InventoryService::stockStatus((float) $row['quantity'], (float) $row['min_stock']);
         }
-
-        foreach ($stockRows as $row) {
-            $wid    = (int) $row['warehouse_id'];
-            $milli  = (int) round((float) $row['quantity'] * 1000);
-            $status = InventoryService::stockStatus((float) $row['quantity'], (float) $row['min_stock']);
-
-            $totalMilli += $milli;
-            if ($status === 'out') {
-                $outCount++;
-            } elseif ($status === 'low') {
-                $lowCount++;
-            }
-
-            if (in_array($status, ['low', 'out'], true) && count($lowItems) < 10) {
-                $row['stock_status'] = $status;
-                $lowItems[]          = $row;
-            }
-
-            if (isset($whAgg[$wid])) {
-                $whAgg[$wid]['item_count']++;
-                $whAgg[$wid]['total_milli'] += $milli;
-                if ($status !== 'available') {
-                    $whAgg[$wid]['alert_count']++;
-                }
-            }
-        }
-
-        $warehouseSummaries = array_values(array_map(static function (array $agg): array {
-            $agg['total_quantity'] = number_format($agg['total_milli'] / 1000, 3, '.', '');
-            unset($agg['total_milli']);
-            return $agg;
-        }, $whAgg));
+        unset($row);
 
         $recentTransactions = $db->table('stock_transactions st')
             ->select('st.*, w.name AS warehouse_name, u.name AS creator_name')
@@ -151,36 +157,46 @@ class TenantDashboardService
         $db  = Database::connect();
 
         $hasWarehouse = $db->table('warehouses')
+            ->select('id')
             ->where('tenant_id', $tid)
             ->where('archived_at IS NULL', null, false)
-            ->countAllResults() > 0;
+            ->limit(1)
+            ->get()
+            ->getRowArray() !== null;
 
         $hasProduct = $db->table('products')
+            ->select('id')
             ->where('tenant_id', $tid)
             ->where('archived_at IS NULL', null, false)
-            ->countAllResults() > 0;
+            ->limit(1)
+            ->get()
+            ->getRowArray() !== null;
 
-        $hasStockIn = $db->table('stock_transactions')
+        $txTypes = $db->table('stock_transactions')
+            ->select('type')
             ->where('tenant_id', $tid)
-            ->where('type', 'in')
-            ->countAllResults() > 0;
-
-        $hasStockOutOrAdj = $db->table('stock_transactions')
-            ->where('tenant_id', $tid)
-            ->whereIn('type', ['out', 'adjustment'])
-            ->countAllResults() > 0;
+            ->whereIn('type', ['in', 'out', 'adjustment'])
+            ->groupBy('type')
+            ->get()
+            ->getResultArray();
+        $txTypeSet        = array_column($txTypes, 'type');
+        $hasStockIn       = in_array('in', $txTypeSet, true);
+        $hasStockOutOrAdj = in_array('out', $txTypeSet, true) || in_array('adjustment', $txTypeSet, true);
 
         $hasTeam = $db->table('users')
+            ->select('id')
             ->where('tenant_id', $tid)
             ->where('role', 'warehouse_admin')
-            ->countAllResults() > 0;
+            ->limit(1)
+            ->get()
+            ->getRowArray() !== null;
 
         $steps = [
             [
                 'key'         => 'warehouse',
                 'title'       => 'Buat Gudang Pertama',
                 'description' => 'Tambahkan minimal 1 lokasi gudang atau toko tempat barang disimpan.',
-                'url'         => '/warehouses/new',
+                'url'         => '/warehouses?open=create',
                 'cta'         => 'Buat Gudang',
                 'done'        => $hasWarehouse,
             ],
@@ -188,7 +204,7 @@ class TenantDashboardService
                 'key'         => 'product',
                 'title'       => 'Daftarkan Produk Pertama',
                 'description' => 'Buat minimal 1 produk lengkap dengan SKU, satuan, dan minimum stok.',
-                'url'         => '/products/new',
+                'url'         => '/products?open=create',
                 'cta'         => 'Tambah Produk',
                 'done'        => $hasProduct,
             ],
@@ -196,7 +212,7 @@ class TenantDashboardService
                 'key'         => 'stock_in',
                 'title'       => 'Catat Stok Masuk Awal',
                 'description' => 'Masukkan saldo awal barang ke gudang lewat transaksi Stok Masuk.',
-                'url'         => '/transactions/in/new',
+                'url'         => '/transactions?open_tx=in',
                 'cta'         => 'Stok Masuk',
                 'done'        => $hasStockIn,
             ],
@@ -204,7 +220,7 @@ class TenantDashboardService
                 'key'         => 'stock_out',
                 'title'       => 'Catat Stok Keluar atau Opname',
                 'description' => 'Uji pencatatan barang keluar atau stok opname untuk melihat riwayat ledger.',
-                'url'         => '/transactions/out/new',
+                'url'         => '/transactions?open_tx=out',
                 'cta'         => 'Stok Keluar',
                 'done'        => $hasStockOutOrAdj,
             ],
@@ -212,7 +228,7 @@ class TenantDashboardService
                 'key'         => 'team',
                 'title'       => 'Undang Admin Gudang',
                 'description' => 'Buat akun Admin Gudang dan atur gudang serta permission yang diizinkan.',
-                'url'         => '/users/new',
+                'url'         => '/users?open=create',
                 'cta'         => 'Tambah Admin',
                 'done'        => $hasTeam,
             ],

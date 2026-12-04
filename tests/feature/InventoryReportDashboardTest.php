@@ -189,4 +189,102 @@ final class InventoryReportDashboardTest extends CIUnitTestCase
         $this->assertSame(100, $quest['percent']);
         $this->assertTrue($quest['all_done']);
     }
+
+    public function testProductPriceAndStockCardProfitLossCalculation(): void
+    {
+        $units  = (new UnitService())->list('active');
+        $pcsRow = array_values(array_filter($units, static fn (array $u): bool => $u['name'] === 'pcs'))[0];
+
+        $prodSvc = new ProductService();
+
+        // Reject negative prices
+        $bad = $prodSvc->create([
+            'sku'            => 'NEG-01',
+            'name'           => 'Produk Negatif',
+            'unit_id'        => (string) $pcsRow['id'],
+            'purchase_price' => '-100',
+            'selling_price'  => '500',
+        ], $this->ownerId);
+        $this->assertFalse($bad['ok']);
+        $this->assertArrayHasKey('purchase_price', $bad['errors'] ?? []);
+
+        // Create product with purchase_price = 10000, selling_price = 15000
+        $created = $prodSvc->create([
+            'sku'            => 'LABA-01',
+            'name'           => 'Produk Laba',
+            'unit_id'        => (string) $pcsRow['id'],
+            'purchase_price' => '10000',
+            'selling_price'  => '15000',
+        ], $this->ownerId);
+        $this->assertTrue($created['ok']);
+        $prodId = (int) $created['id'];
+
+        $stock = new StockService();
+        // IN 10 @ 10.000 = 100.000
+        $stock->post($this->ownerId, TransactionType::IN, $this->wh1Id, [
+            ['product_id' => $prodId, 'quantity' => '10'],
+        ], ['transaction_date' => '2026-12-01', 'reference_no' => 'Supplier A']);
+
+        // OUT 6 @ 15.000 = 90.000 (HPP 60.000 => Laba +30.000)
+        $stock->post($this->ownerId, TransactionType::OUT, $this->wh1Id, [
+            ['product_id' => $prodId, 'quantity' => '6'],
+        ], ['transaction_date' => '2026-12-02', 'reference_no' => 'Toko B']);
+
+        // OUT 1 with custom selling price 12.000 = 12.000 (HPP 10.000 => Laba +2.000)
+        $stock->post($this->ownerId, TransactionType::OUT, $this->wh1Id, [
+            ['product_id' => $prodId, 'quantity' => '1', 'unit_price' => '12000'],
+        ], ['transaction_date' => '2026-12-02']);
+
+        // ADJUSTMENT counted 2 (from 3 -> -1 loss @ 10.000 => Rugi -10.000)
+        $stock->post($this->ownerId, TransactionType::ADJUSTMENT, $this->wh1Id, [
+            ['product_id' => $prodId, 'counted_qty' => '2'],
+        ], ['transaction_date' => '2026-12-02', 'reason' => 'damaged']);
+
+        $card = (new ReportService())->stockCard($this->ownerId, $this->wh1Id, $prodId, '2026-12-01', '2026-12-02');
+        $this->assertSame('10000.00', $card['purchase_price']);
+        $this->assertSame('15000.00', $card['selling_price']);
+        $this->assertSame('100000.00', $card['total_purchase_value']);
+        $this->assertSame('102000.00', $card['total_sales_value']);
+        $this->assertSame('70000.00', $card['total_cogs_value']);
+        // Net profit = +30.000 (OUT 6) + 2.000 (OUT 1 @12000) - 10.000 (damaged adjustment) = 22.000
+        $this->assertSame('22000.00', $card['total_profit_loss']);
+        // Closing balance = 2 * 10.000 = 20.000
+        $this->assertSame('20000.00', $card['closing_stock_value']);
+        $this->assertCount(4, $card['movements']);
+        $this->assertSame('10.000', $card['movements'][0]['qty_in']);
+        $this->assertSame('6.000', $card['movements'][1]['qty_out']);
+        $this->assertSame('30000.00', $card['movements'][1]['profit_loss']);
+        $this->assertSame('12000.00', $card['movements'][2]['unit_price']);
+        $this->assertSame('2000.00', $card['movements'][2]['profit_loss']);
+        $this->assertSame('-10000.00', $card['movements'][3]['profit_loss']);
+
+        // Verify paginated stockCard matches full aggregate totals
+        $pagedCard1 = (new ReportService())->stockCard($this->ownerId, $this->wh1Id, $prodId, '2026-12-01', '2026-12-02', null, 1, 2);
+        $pagedCard2 = (new ReportService())->stockCard($this->ownerId, $this->wh1Id, $prodId, '2026-12-01', '2026-12-02', null, 2, 2);
+        $this->assertSame(4, $pagedCard1['total_movements']);
+        $this->assertCount(2, $pagedCard1['movements']);
+        $this->assertCount(2, $pagedCard2['movements']);
+        $this->assertSame('102000.00', $pagedCard1['total_sales_value']);
+        $this->assertSame('22000.00', $pagedCard1['total_profit_loss']);
+        $this->assertSame('2.000', $pagedCard1['closing_balance']);
+
+        // Verify paginated currentStock, lowStock, movementSummary, and InventoryService
+        $reportSvc = new ReportService();
+        $csPage1   = $reportSvc->currentStockPaginated($this->ownerId, $this->wh1Id, '', 1, 1);
+        $this->assertGreaterThanOrEqual(1, $csPage1['total']);
+        $this->assertCount(1, $csPage1['items']);
+
+        $msPage1 = $reportSvc->movementSummaryPaginated($this->ownerId, $this->wh1Id, '2026-12-01', '2026-12-02', 1, 1);
+        $this->assertSame(1, $msPage1['total']);
+        $this->assertCount(1, $msPage1['items']);
+
+        $invSvc = new InventoryService();
+        $matrix = $invSvc->getMatrix($this->ownerId, '', null, 1, 1);
+        $this->assertGreaterThanOrEqual(3, $matrix['total']);
+        $this->assertCount(1, $matrix['products']);
+
+        $whPaged = $invSvc->getWarehouseStock($this->ownerId, $this->wh1Id, '', '', null, 1, 1);
+        $this->assertGreaterThanOrEqual(3, $whPaged['total']);
+        $this->assertCount(1, $whPaged['items']);
+    }
 }

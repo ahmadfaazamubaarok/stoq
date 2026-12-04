@@ -7,14 +7,14 @@
         <div class="mono" style="color:var(--color-ink-muted);margin-top:4px;"><?= esc($warehouse['code']) ?></div>
     </div>
     <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
-        <a href="/warehouses/<?= (int) $warehouse['id'] ?>/edit" class="btn btn-outline"><?= esc(lang('App.edit')) ?></a>
+        <button type="button" class="btn btn-outline" data-modal-open="modalEditWarehouse"><?= esc(lang('App.edit')) ?></button>
         <?php if ($warehouse['archived_at'] === null): ?>
-            <form method="post" action="/warehouses/<?= (int) $warehouse['id'] ?>/archive" onsubmit="return confirm('Arsipkan gudang ini?');">
+            <form method="post" action="/warehouses/<?= esc($warehouse['uuid']) ?>/archive" data-confirm="Arsipkan gudang ini?">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-danger">Arsipkan</button>
             </form>
         <?php else: ?>
-            <form method="post" action="/warehouses/<?= (int) $warehouse['id'] ?>/restore">
+            <form method="post" action="/warehouses/<?= esc($warehouse['uuid']) ?>/restore">
                 <?= csrf_field() ?>
                 <button type="submit" class="btn btn-primary">Aktifkan Kembali</button>
             </form>
@@ -95,5 +95,51 @@
             </tbody>
         </table>
     <?php endif; ?>
+</div>
+<!-- Modal Ubah Gudang -->
+<div class="stoq-modal-backdrop" id="modalEditWarehouse" role="dialog" aria-modal="true" aria-labelledby="modalEditWarehouseTitle">
+    <div class="stoq-modal">
+        <div class="stoq-modal-handle" aria-hidden="true"></div>
+        <div class="stoq-modal-header">
+            <h2 class="stoq-modal-title" id="modalEditWarehouseTitle"><?= esc(lang('Catalog.warehouseEditTitle')) ?></h2>
+            <button type="button" class="stoq-modal-close" data-modal-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="stoq-modal-body">
+            <form method="post" action="/warehouses/<?= esc($warehouse['uuid']) ?>">
+                <?= csrf_field() ?>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="edit_wh_code">Kode Gudang</label>
+                        <input class="form-input mono" type="text" id="edit_wh_code" name="code" value="<?= esc((string) old('code', $warehouse['code'])) ?>" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="edit_wh_name">Nama Gudang</label>
+                        <input class="form-input" type="text" id="edit_wh_name" name="name" value="<?= esc((string) old('name', $warehouse['name'])) ?>" required>
+                    </div>
+                </div>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="edit_wh_phone">Telepon</label>
+                        <input class="form-input" type="text" id="edit_wh_phone" name="phone" value="<?= esc((string) old('phone', $warehouse['phone'] ?? '')) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="edit_wh_active">Status Operasional</label>
+                        <select class="form-input" id="edit_wh_active" name="is_active">
+                            <option value="1" <?= (string) old('is_active', (string) $warehouse['is_active']) === '1' ? 'selected' : '' ?>>Aktif</option>
+                            <option value="0" <?= (string) old('is_active', (string) $warehouse['is_active']) === '0' ? 'selected' : '' ?>>Nonaktif</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit_wh_address">Alamat</label>
+                    <textarea class="form-input" id="edit_wh_address" name="address" rows="3"><?= esc((string) old('address', $warehouse['address'] ?? '')) ?></textarea>
+                </div>
+                <div class="stoq-modal-footer">
+                    <button type="button" class="btn btn-outline" data-modal-close><?= esc(lang('App.cancel')) ?></button>
+                    <button type="submit" class="btn btn-primary"><?= esc(lang('App.save')) ?></button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 <?= $this->endSection() ?>

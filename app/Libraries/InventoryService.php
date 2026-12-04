@@ -34,17 +34,20 @@ class InventoryService
      *     warehouses: list<array<string, mixed>>,
      *     products: list<array<string, mixed>>,
      *     matrix: array<int, array<int, array{quantity: string, min_stock: string, status: string}>>,
-     *     totals: array<int, string>
+     *     totals: array<int, string>,
+     *     total: int,
+     *     page: int,
+     *     per_page: int
      * }
      */
-    public function getMatrix(int $userId, string $search = '', ?int $tenantId = null): array
+    public function getMatrix(int $userId, string $search = '', ?int $tenantId = null, int $page = 1, int $perPage = 20): array
     {
         $tid        = $tenantId ?? (int) TenantContext::id();
         $warehouses = $this->permissions->getAccessibleWarehouses($userId, $tid);
         $db         = Database::connect();
 
         $prodBuilder = $db->table('products p')
-            ->select('p.id, p.sku, p.name, p.default_min_stock, u.name AS unit_name, u.allow_decimal')
+            ->select('p.id, p.uuid, p.sku, p.name, p.default_min_stock, u.name AS unit_name, u.allow_decimal')
             ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
             ->where('p.tenant_id', $tid)
             ->where('p.archived_at IS NULL', null, false);
@@ -58,7 +61,9 @@ class InventoryService
                 ->groupEnd();
         }
 
-        $products = $prodBuilder->orderBy('p.name', 'ASC')->limit(100)->get()->getResultArray();
+        $total  = (int) $prodBuilder->countAllResults(false);
+        $offset = max(0, ($page - 1) * $perPage);
+        $products = $prodBuilder->orderBy('p.name', 'ASC')->limit($perPage, $offset)->get()->getResultArray();
 
         $warehouseIds = array_map(static fn (array $w): int => (int) $w['id'], $warehouses);
         $productIds   = array_map(static fn (array $p): int => (int) $p['id'], $products);
@@ -104,30 +109,39 @@ class InventoryService
             'products'   => $products,
             'matrix'     => $matrix,
             'totals'     => $totals,
+            'total'      => $total,
+            'page'       => $page,
+            'per_page'   => $perPage,
         ];
     }
 
     /**
-     * @return array{warehouse: array<string, mixed>, items: list<array<string, mixed>>}|null
+     * @return array{warehouse: array<string, mixed>, items: list<array<string, mixed>>, total: int, page: int, per_page: int}|null
      */
-    public function getWarehouseStock(int $userId, int $warehouseId, string $search = '', string $statusFilter = '', ?int $tenantId = null): ?array
-    {
-        $tid = $tenantId ?? (int) TenantContext::id();
-        if (! $this->permissions->hasWarehouseAccess($userId, $warehouseId, $tid)) {
+    public function getWarehouseStock(
+        int $userId,
+        int $warehouseId,
+        string $search = '',
+        string $statusFilter = '',
+        ?int $tenantId = null,
+        int $page = 1,
+        int $perPage = 20
+    ): ?array {
+        $tid        = $tenantId ?? (int) TenantContext::id();
+        $accessible = $this->permissions->getAccessibleWarehouses($userId, $tid);
+        $warehouse  = null;
+        foreach ($accessible as $w) {
+            if ((int) $w['id'] === $warehouseId) {
+                $warehouse = $w;
+                break;
+            }
+        }
+
+        if ($warehouse === null) {
             return null;
         }
 
-        $db        = Database::connect();
-        $warehouse = $db->table('warehouses')
-            ->where('tenant_id', $tid)
-            ->where('id', $warehouseId)
-            ->where('archived_at IS NULL', null, false)
-            ->get()
-            ->getRowArray();
-
-        if (! is_array($warehouse)) {
-            return null;
-        }
+        $db = Database::connect();
 
         $builder = $db->table('products p')
             ->select('p.id AS product_id, p.sku, p.name AS product_name, p.default_min_stock, u.name AS unit_name, u.allow_decimal, COALESCE(ws.quantity, 0.000) AS quantity, COALESCE(ws.min_stock, p.default_min_stock) AS min_stock')
@@ -145,21 +159,30 @@ class InventoryService
                 ->groupEnd();
         }
 
-        $rows  = $builder->orderBy('p.name', 'ASC')->get()->getResultArray();
-        $items = [];
+        if ($statusFilter === 'out') {
+            $builder->where('COALESCE(ws.quantity, 0) <= 0', null, false);
+        } elseif ($statusFilter === 'low') {
+            $builder->where('COALESCE(ws.quantity, 0) > 0 AND COALESCE(ws.min_stock, p.default_min_stock) > 0 AND COALESCE(ws.quantity, 0) <= COALESCE(ws.min_stock, p.default_min_stock)', null, false);
+        } elseif ($statusFilter === 'available') {
+            $builder->where('COALESCE(ws.quantity, 0) > 0 AND (COALESCE(ws.min_stock, p.default_min_stock) <= 0 OR COALESCE(ws.quantity, 0) > COALESCE(ws.min_stock, p.default_min_stock))', null, false);
+        }
+
+        $total  = (int) $builder->countAllResults(false);
+        $offset = max(0, ($page - 1) * $perPage);
+        $rows   = $builder->orderBy('p.name', 'ASC')->limit($perPage, $offset)->get()->getResultArray();
+        $items  = [];
 
         foreach ($rows as $row) {
-            $st = self::stockStatus((float) $row['quantity'], (float) $row['min_stock']);
-            if ($statusFilter !== '' && $st !== $statusFilter) {
-                continue;
-            }
-            $row['stock_status'] = $st;
+            $row['stock_status'] = self::stockStatus((float) $row['quantity'], (float) $row['min_stock']);
             $items[]             = $row;
         }
 
         return [
             'warehouse' => $warehouse,
             'items'     => $items,
+            'total'     => $total,
+            'page'      => $page,
+            'per_page'  => $perPage,
         ];
     }
 

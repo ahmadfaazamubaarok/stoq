@@ -23,22 +23,32 @@ class PlatformDashboardService
     {
         $db = Database::connect();
 
-        $totalTenants     = (int) $db->table('tenants')->countAllResults();
-        $activeTenants    = (int) $db->table('tenants')->where('status', TenantStatus::ACTIVE)->countAllResults();
-        $suspendedTenants = (int) $db->table('tenants')->where('status', TenantStatus::SUSPENDED)->countAllResults();
-        $inactiveTenants  = (int) $db->table('tenants')->where('status', TenantStatus::INACTIVE)->countAllResults();
+        $tenantRow = $db->table('tenants')
+            ->select([
+                'COUNT(*) AS total_tenants',
+                "SUM(CASE WHEN status = '" . TenantStatus::ACTIVE . "' THEN 1 ELSE 0 END) AS active_tenants",
+                "SUM(CASE WHEN status = '" . TenantStatus::SUSPENDED . "' THEN 1 ELSE 0 END) AS suspended_tenants",
+                "SUM(CASE WHEN status = '" . TenantStatus::INACTIVE . "' THEN 1 ELSE 0 END) AS inactive_tenants",
+            ])
+            ->get()
+            ->getRowArray() ?? [];
+
+        $totalTenants     = (int) ($tenantRow['total_tenants'] ?? 0);
+        $activeTenants    = (int) ($tenantRow['active_tenants'] ?? 0);
+        $suspendedTenants = (int) ($tenantRow['suspended_tenants'] ?? 0);
+        $inactiveTenants  = (int) ($tenantRow['inactive_tenants'] ?? 0);
 
         $totalUsers = (int) $db->table('users')
             ->where('role !=', UserRole::SUPER_ADMIN)
             ->countAllResults();
 
-        $totalWarehouses = $db->tableExists('warehouses')
-            ? (int) $db->table('warehouses')->where('archived_at IS NULL', null, false)->countAllResults()
-            : 0;
+        $totalWarehouses = (int) $db->table('warehouses')
+            ->where('archived_at IS NULL', null, false)
+            ->countAllResults();
 
-        $totalProducts = $db->tableExists('products')
-            ? (int) $db->table('products')->where('archived_at IS NULL', null, false)->countAllResults()
-            : 0;
+        $totalProducts = (int) $db->table('products')
+            ->where('archived_at IS NULL', null, false)
+            ->countAllResults();
 
         return [
             'total_tenants'     => $totalTenants,

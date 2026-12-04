@@ -19,17 +19,24 @@ class ProductController extends BaseController
         $archive    = (string) ($this->request->getGet('archive') ?? 'active');
         $sort       = (string) ($this->request->getGet('sort') ?? 'name_asc');
 
-        $result = (new ProductService())->list($search, $categoryId > 0 ? $categoryId : null, $archive, $sort, 20);
+        $perPage    = $this->resolvePerPage();
+
+        $service = new ProductService();
+        $result  = $service->list($search, $categoryId > 0 ? $categoryId : null, $archive, $sort, $perPage);
 
         return view('products/index', [
             'title'      => lang('Catalog.productsTitle'),
             'products'   => $result['items'],
             'pager'      => $result['pager'],
+            'perPage'    => $perPage,
             'categories' => (new CategoryService())->list('active'),
+            'units'      => (new UnitService())->list('active'),
             'search'     => $search,
             'categoryId' => $categoryId,
             'archive'    => $archive,
             'sort'       => $sort,
+            'defaultSku' => $service->suggestSku(),
+            'errors'     => session()->getFlashdata('errors') ?? [],
         ]);
     }
 
@@ -39,6 +46,7 @@ class ProductController extends BaseController
             'title'      => lang('Catalog.productCreateTitle'),
             'categories' => (new CategoryService())->list('active'),
             'units'      => (new UnitService())->list('active'),
+            'defaultSku' => (new ProductService())->suggestSku(),
             'errors'     => session()->getFlashdata('errors') ?? [],
         ]);
     }
@@ -55,15 +63,18 @@ class ProductController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data produk.');
         }
 
-        return redirect()->to('/products/' . $result['id'])
+        $product = (new \App\Models\ProductModel())->find((int) $result['id']);
+
+        return redirect()->to('/products/' . ($product['uuid'] ?? ''))
             ->with('success', lang('Catalog.productCreated'));
     }
 
-    public function show(int $id): string
+    public function show(string $uuid): string
     {
         helper('format');
 
-        $detail = (new ProductService())->detail($id);
+        $product = (new \App\Models\ProductModel())->findByUuid($uuid);
+        $detail  = $product !== null ? (new ProductService())->detail((int) $product['id']) : null;
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.productNotFound'));
         }
@@ -75,12 +86,15 @@ class ProductController extends BaseController
             'totalStock' => $detail['total_stock'],
             'movements'  => $detail['movements'],
             'unitLocked' => $detail['unit_locked'],
+            'categories' => (new CategoryService())->list('active'),
+            'units'      => (new UnitService())->list('active'),
         ]);
     }
 
-    public function edit(int $id): string
+    public function edit(string $uuid): string
     {
-        $detail = (new ProductService())->detail($id);
+        $product = (new \App\Models\ProductModel())->findByUuid($uuid);
+        $detail  = $product !== null ? (new ProductService())->detail((int) $product['id']) : null;
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.productNotFound'));
         }
@@ -95,10 +109,15 @@ class ProductController extends BaseController
         ]);
     }
 
-    public function update(int $id): RedirectResponse
+    public function update(string $uuid): RedirectResponse
     {
+        $product = (new \App\Models\ProductModel())->findByUuid($uuid);
+        if ($product === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.productNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new ProductService())->update($id, $this->request->getPost(), $actorId);
+        $result  = (new ProductService())->update((int) $product['id'], $this->request->getPost(), $actorId);
 
         if (! $result['ok']) {
             if (($result['errors']['general'] ?? '') === lang('Catalog.productNotFound')) {
@@ -111,14 +130,19 @@ class ProductController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data produk.');
         }
 
-        return redirect()->to('/products/' . $id)
+        return redirect()->to('/products/' . $uuid)
             ->with('success', lang('Catalog.productUpdated'));
     }
 
-    public function archive(int $id): RedirectResponse
+    public function archive(string $uuid): RedirectResponse
     {
+        $product = (new \App\Models\ProductModel())->findByUuid($uuid);
+        if ($product === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.productNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new ProductService())->archive($id, $actorId);
+        $result  = (new ProductService())->archive((int) $product['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.productNotFound')) {
@@ -128,13 +152,18 @@ class ProductController extends BaseController
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal mengarsipkan produk.');
         }
 
-        return redirect()->to('/products/' . $id)->with('success', lang('Catalog.productArchived'));
+        return redirect()->to('/products/' . $uuid)->with('success', lang('Catalog.productArchived'));
     }
 
-    public function restore(int $id): RedirectResponse
+    public function restore(string $uuid): RedirectResponse
     {
+        $product = (new \App\Models\ProductModel())->findByUuid($uuid);
+        if ($product === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.productNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new ProductService())->restore($id, $actorId);
+        $result  = (new ProductService())->restore((int) $product['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.productNotFound')) {
@@ -144,6 +173,6 @@ class ProductController extends BaseController
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal mengaktifkan produk.');
         }
 
-        return redirect()->to('/products/' . $id)->with('success', lang('Catalog.productRestored'));
+        return redirect()->to('/products/' . $uuid)->with('success', lang('Catalog.productRestored'));
     }
 }

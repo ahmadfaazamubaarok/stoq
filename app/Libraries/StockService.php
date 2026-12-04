@@ -114,6 +114,7 @@ class StockService
                 $txNo  = $this->nextTransactionNo($db, $tid, $prefix, $txDate);
 
                 $db->table('stock_transactions')->insert([
+                    'uuid'             => Uuid::v4(),
                     'tenant_id'        => $tid,
                     'transaction_no'   => $txNo,
                     'type'             => $type,
@@ -128,7 +129,8 @@ class StockService
                 ]);
                 $txId = (int) $db->insertID();
 
-                $postedLines = 0;
+                $postedLines  = 0;
+                $txItemsBatch = [];
 
                 foreach ($sortedItems as $item) {
                     $productId = $item['product_id'];
@@ -173,17 +175,22 @@ class StockService
                         [$this->fromMilli($qtyAfterMilli), $now, $tid, $warehouseId, $productId]
                     );
 
-                    $db->table('stock_transaction_items')->insert([
+                    $txItemsBatch[] = [
                         'tenant_id'      => $tid,
                         'transaction_id' => $txId,
                         'product_id'     => $productId,
                         'qty_change'     => $this->fromMilli($qtyChangeMilli),
                         'qty_before'     => $this->fromMilli($qtyBeforeMilli),
                         'qty_after'      => $this->fromMilli($qtyAfterMilli),
+                        'unit_price'     => $item['unit_price'],
                         'line_notes'     => $item['line_notes'],
-                    ]);
+                    ];
 
                     $postedLines++;
+                }
+
+                if ($txItemsBatch !== []) {
+                    $db->table('stock_transaction_items')->insertBatch($txItemsBatch);
                 }
 
                 if ($type === TransactionType::ADJUSTMENT && $postedLines === 0) {
@@ -288,6 +295,7 @@ class StockService
                 $warehouseId = (int) $orig['warehouse_id'];
 
                 $db->table('stock_transactions')->insert([
+                    'uuid'                    => Uuid::v4(),
                     'tenant_id'               => $tid,
                     'transaction_no'          => $revNo,
                     'type'                    => TransactionType::REVERSAL,
@@ -341,6 +349,7 @@ class StockService
                         'qty_change'     => $this->fromMilli($qtyChangeMilli),
                         'qty_before'     => $this->fromMilli($qtyBeforeMilli),
                         'qty_after'      => $this->fromMilli($qtyAfterMilli),
+                        'unit_price'     => $item['unit_price'] ?? null,
                         'line_notes'     => 'Reversal ' . $orig['transaction_no'],
                     ]);
                 }
@@ -444,6 +453,15 @@ class StockService
 
             $milli     = $this->toMilli($normalized);
             $lineNotes = $this->nullableTrim($row['line_notes'] ?? null);
+            $unitPrice = null;
+
+            if ($type === TransactionType::OUT && isset($row['unit_price']) && trim((string) $row['unit_price']) !== '') {
+                $priceNorm = str_replace(',', '.', trim((string) $row['unit_price']));
+                if (! is_numeric($priceNorm) || (float) $priceNorm < 0) {
+                    return ['ok' => false, 'error' => sprintf('Harga jual untuk %s harus berupa angka >= 0.', $product['name'])];
+                }
+                $unitPrice = number_format((float) $priceNorm, 2, '.', '');
+            }
 
             if (isset($merged[$pid])) {
                 if ($type === TransactionType::ADJUSTMENT) {
@@ -454,6 +472,9 @@ class StockService
                 if ($lineNotes !== null) {
                     $merged[$pid]['line_notes'] = $lineNotes;
                 }
+                if ($unitPrice !== null) {
+                    $merged[$pid]['unit_price'] = $unitPrice;
+                }
             } else {
                 $merged[$pid] = [
                     'product_id'        => $pid,
@@ -462,6 +483,7 @@ class StockService
                     'allow_decimal'     => $allowDecimal,
                     'default_min_stock' => (string) $product['default_min_stock'],
                     'qty_milli'         => $milli,
+                    'unit_price'        => $unitPrice,
                     'line_notes'        => $lineNotes,
                 ];
             }

@@ -13,7 +13,7 @@
         <div class="form-grid-2">
             <div class="form-group">
                 <label class="form-label" for="sku">SKU</label>
-                <input class="form-input mono" type="text" id="sku" name="sku" value="<?= esc((string) old('sku')) ?>" required>
+                <input class="form-input mono" type="text" id="sku" name="sku" value="<?= esc((string) old('sku', $defaultSku ?? '')) ?>" required>
                 <?php if (! empty($errors['sku'])): ?>
                     <div class="field-error"><?= esc($errors['sku']) ?></div>
                 <?php endif; ?>
@@ -72,6 +72,24 @@
                 <input class="form-input" type="text" id="default_min_stock" name="default_min_stock" value="<?= esc((string) old('default_min_stock', '0')) ?>">
                 <?php if (! empty($errors['default_min_stock'])): ?>
                     <div class="field-error"><?= esc($errors['default_min_stock']) ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label class="form-label" for="purchase_price">Harga Beli (Rp)</label>
+                <input class="form-input" type="number" step="0.01" min="0" id="purchase_price" name="purchase_price" value="<?= esc((string) old('purchase_price', '0')) ?>">
+                <?php if (! empty($errors['purchase_price'])): ?>
+                    <div class="field-error"><?= esc($errors['purchase_price']) ?></div>
+                <?php endif; ?>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="selling_price">Harga Jual (Rp)</label>
+                <input class="form-input" type="number" step="0.01" min="0" id="selling_price" name="selling_price" value="<?= esc((string) old('selling_price', '0')) ?>">
+                <?php if (! empty($errors['selling_price'])): ?>
+                    <div class="field-error"><?= esc($errors['selling_price']) ?></div>
                 <?php endif; ?>
             </div>
         </div>

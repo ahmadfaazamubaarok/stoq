@@ -86,8 +86,10 @@ class ProductService
         $barcode     = $this->nullableTrim($input['barcode'] ?? null);
         $categoryId  = $this->nullableInt($input['category_id'] ?? null);
         $unitId      = (int) $input['unit_id'];
-        $minStockRaw = trim((string) ($input['default_min_stock'] ?? '0'));
-        $minStock    = $minStockRaw === '' ? '0.000' : number_format((float) str_replace(',', '.', $minStockRaw), 3, '.', '');
+        $minStockRaw      = trim((string) ($input['default_min_stock'] ?? '0'));
+        $minStock         = $minStockRaw === '' ? '0.000' : number_format((float) str_replace(',', '.', $minStockRaw), 3, '.', '');
+        $purchasePrice    = $this->normalizeMoney($input['purchase_price'] ?? '0');
+        $sellingPrice     = $this->normalizeMoney($input['selling_price'] ?? '0');
 
         $id = (int) (new ProductModel())->insert([
             'sku'               => $sku,
@@ -97,6 +99,8 @@ class ProductService
             'category_id'       => $categoryId,
             'unit_id'           => $unitId,
             'default_min_stock' => $minStock,
+            'purchase_price'    => $purchasePrice,
+            'selling_price'     => $sellingPrice,
         ], true);
 
         $this->logger->log('product.created', 'product', $id, ['sku' => $sku], null, $actorUserId);
@@ -128,8 +132,10 @@ class ProductService
         $sku         = strtoupper(trim((string) $input['sku']));
         $barcode     = $this->nullableTrim($input['barcode'] ?? null);
         $categoryId  = $this->nullableInt($input['category_id'] ?? null);
-        $minStockRaw = trim((string) ($input['default_min_stock'] ?? '0'));
-        $minStock    = $minStockRaw === '' ? '0.000' : number_format((float) str_replace(',', '.', $minStockRaw), 3, '.', '');
+        $minStockRaw      = trim((string) ($input['default_min_stock'] ?? '0'));
+        $minStock         = $minStockRaw === '' ? '0.000' : number_format((float) str_replace(',', '.', $minStockRaw), 3, '.', '');
+        $purchasePrice    = $this->normalizeMoney($input['purchase_price'] ?? '0');
+        $sellingPrice     = $this->normalizeMoney($input['selling_price'] ?? '0');
 
         (new ProductModel())->update($id, [
             'sku'               => $sku,
@@ -139,6 +145,8 @@ class ProductService
             'category_id'       => $categoryId,
             'unit_id'           => $newUnitId,
             'default_min_stock' => $minStock,
+            'purchase_price'    => $purchasePrice,
+            'selling_price'     => $sellingPrice,
         ]);
 
         $this->logger->log('product.updated', 'product', $id, ['sku' => $sku], null, $actorUserId);
@@ -225,7 +233,7 @@ class ProductService
         $db       = Database::connect();
 
         $stocks = $db->table('warehouse_stocks ws')
-            ->select('ws.quantity, ws.min_stock, w.id AS warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name')
+            ->select('ws.quantity, ws.min_stock, w.id AS warehouse_id, w.uuid AS warehouse_uuid, w.code AS warehouse_code, w.name AS warehouse_name')
             ->join('warehouses w', 'w.tenant_id = ws.tenant_id AND w.id = ws.warehouse_id')
             ->where('ws.tenant_id', $tenantId)
             ->where('ws.product_id', $id)
@@ -239,19 +247,16 @@ class ProductService
         }
         $total = number_format($totalMilli / 1000, 3, '.', '');
 
-        $movements = [];
-        if ($db->tableExists('stock_transaction_items')) {
-            $movements = $db->table('stock_transaction_items sti')
-                ->select('sti.*, st.transaction_no, st.type, st.transaction_date, w.name AS warehouse_name')
-                ->join('stock_transactions st', 'st.tenant_id = sti.tenant_id AND st.id = sti.transaction_id')
-                ->join('warehouses w', 'w.tenant_id = st.tenant_id AND w.id = st.warehouse_id')
-                ->where('sti.tenant_id', $tenantId)
-                ->where('sti.product_id', $id)
-                ->orderBy('st.id', 'DESC')
-                ->limit(20)
-                ->get()
-                ->getResultArray();
-        }
+        $movements = $db->table('stock_transaction_items sti')
+            ->select('sti.*, st.transaction_no, st.type, st.transaction_date, w.name AS warehouse_name')
+            ->join('stock_transactions st', 'st.tenant_id = sti.tenant_id AND st.id = sti.transaction_id')
+            ->join('warehouses w', 'w.tenant_id = st.tenant_id AND w.id = st.warehouse_id')
+            ->where('sti.tenant_id', $tenantId)
+            ->where('sti.product_id', $id)
+            ->orderBy('st.id', 'DESC')
+            ->limit(20)
+            ->get()
+            ->getResultArray();
 
         return [
             'product'     => $product,
@@ -262,14 +267,24 @@ class ProductService
         ];
     }
 
+    public function suggestSku(): string
+    {
+        $row = Database::connect()->table('products')
+            ->select('MAX(CAST(SUBSTRING(sku, 5) AS UNSIGNED)) AS max_num', false)
+            ->where('tenant_id', (int) TenantContext::id())
+            ->like('sku', 'PRD-', 'after')
+            ->get()
+            ->getRowArray();
+
+        $next = max(1, (int) ($row['max_num'] ?? 0) + 1);
+
+        return 'PRD-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+    }
+
     public function hasTransactions(int $productId): bool
     {
-        $db = Database::connect();
-        if (! $db->tableExists('stock_transaction_items')) {
-            return false;
-        }
-
-        return $db->table('stock_transaction_items')
+        return Database::connect()->table('stock_transaction_items')
+            ->select('id')
             ->where('tenant_id', (int) TenantContext::id())
             ->where('product_id', $productId)
             ->countAllResults() > 0;
@@ -337,7 +352,27 @@ class ProductService
             $errors['default_min_stock'] = 'Satuan ini tidak mengizinkan angka desimal.';
         }
 
+        $purchaseRaw = str_replace(',', '.', trim((string) ($input['purchase_price'] ?? '0')));
+        if ($purchaseRaw !== '' && (! is_numeric($purchaseRaw) || (float) $purchaseRaw < 0)) {
+            $errors['purchase_price'] = 'Harga beli harus berupa angka >= 0.';
+        }
+
+        $sellingRaw = str_replace(',', '.', trim((string) ($input['selling_price'] ?? '0')));
+        if ($sellingRaw !== '' && (! is_numeric($sellingRaw) || (float) $sellingRaw < 0)) {
+            $errors['selling_price'] = 'Harga jual harus berupa angka >= 0.';
+        }
+
         return $errors;
+    }
+
+    private function normalizeMoney(mixed $val): string
+    {
+        $raw = str_replace(',', '.', trim((string) ($val ?? '0')));
+        if ($raw === '' || ! is_numeric($raw)) {
+            return '0.00';
+        }
+
+        return number_format((float) $raw, 2, '.', '');
     }
 
     private function nullableTrim(mixed $val): ?string

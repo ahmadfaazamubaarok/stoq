@@ -14,6 +14,7 @@ class CategoryModel extends TenantModel
     protected $dateFormat       = 'datetime';
 
     protected $allowedFields = [
+        'uuid',
         'name',
         'archived_at',
     ];

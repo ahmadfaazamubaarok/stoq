@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Libraries\TenantContext;
+use App\Libraries\Uuid;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Model;
 use RuntimeException;
@@ -31,12 +32,26 @@ abstract class TenantModel extends Model
         return $builder;
     }
 
+    public function findByUuid(string $uuid): ?array
+    {
+        if (! Uuid::isValid($uuid)) {
+            return null;
+        }
+
+        $row = $this->where('uuid', $uuid)->first();
+
+        return is_array($row) ? $row : null;
+    }
+
     protected function injectTenantId(array $data): array
     {
         $tenantId = $this->requireTenantId();
 
         if (isset($data['data']) && is_array($data['data'])) {
             $data['data']['tenant_id'] = $tenantId;
+            if (empty($data['data']['uuid'])) {
+                $data['data']['uuid'] = Uuid::v4();
+            }
         }
 
         return $data;

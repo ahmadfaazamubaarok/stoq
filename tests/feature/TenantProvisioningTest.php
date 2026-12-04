@@ -179,4 +179,43 @@ final class TenantProvisioningTest extends CIUnitTestCase
         $this->assertSame(1, $stats['active_tenants']);
         $this->assertSame(1, $stats['total_users']);
     }
+
+    public function testUpdateTenantWithSubdomainAndOwnerIdentity(): void
+    {
+        $created = (new TenantProvisioningService())->createTenant([
+            'name'           => 'Toko Lama',
+            'subdomain'      => 'toko-lama',
+            'plan'           => 'trial',
+            'owner_name'     => 'Owner Lama',
+            'owner_email'    => 'lama@test.com',
+            'owner_password' => 'Password123!',
+        ], $this->superAdminId);
+        $this->assertTrue($created['ok']);
+        $tenantId = (int) $created['tenant_id'];
+
+        $tenantService = new TenantService();
+        $updated       = $tenantService->updateTenant($tenantId, [
+            'name'           => 'Toko Baru',
+            'subdomain'      => 'toko-baru',
+            'plan'           => 'standard',
+            'max_warehouses' => '5',
+            'max_users'      => '10',
+            'max_products'   => '500',
+            'owner_name'     => 'Owner Baru',
+            'owner_email'    => 'baru@test.com',
+            'owner_password' => 'NewPassword123!',
+        ], $this->superAdminId);
+        $this->assertTrue($updated['ok']);
+
+        $detail = $tenantService->findWithStats($tenantId);
+        $this->assertSame('Toko Baru', $detail['tenant']['name']);
+        $this->assertSame('toko-baru', $detail['tenant']['subdomain']);
+        $this->assertSame('standard', $detail['tenant']['plan']);
+        $this->assertSame('Owner Baru', $detail['owner']['name']);
+        $this->assertSame('baru@test.com', $detail['owner']['email']);
+
+        TenantContext::setTenant($detail['tenant'], 'toko-baru.localhost');
+        $login = (new AuthService())->attemptLogin('baru@test.com', 'NewPassword123!', '127.0.0.12');
+        $this->assertTrue($login['ok']);
+    }
 }

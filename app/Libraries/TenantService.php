@@ -6,6 +6,7 @@ use App\Enums\TenantStatus;
 use App\Enums\UserRole;
 use App\Models\TenantEntityModel;
 use Config\Database;
+use Config\Tenant as TenantConfig;
 
 class TenantService
 {
@@ -23,27 +24,46 @@ class TenantService
      */
     public function listTenants(string $search = '', string $status = '', int $perPage = 20): array
     {
-        $model = new TenantEntityModel();
+        $model  = new TenantEntityModel();
         $search = trim($search);
+
+        $model->select('tenants.*, owner_u.name AS owner_name, owner_u.email AS owner_email')
+            ->join(
+                'users owner_u',
+                "owner_u.tenant_id = tenants.id AND owner_u.role = 'owner'",
+                'left'
+            );
 
         if ($search !== '') {
             $model->groupStart()
-                ->like('name', $search)
-                ->orLike('subdomain', $search)
+                ->like('tenants.name', $search)
+                ->orLike('tenants.subdomain', $search)
+                ->orLike('owner_u.name', $search)
+                ->orLike('owner_u.email', $search)
                 ->groupEnd();
         }
 
         if ($status !== '' && in_array($status, TenantStatus::ALL, true)) {
-            $model->where('status', $status);
+            $model->where('tenants.status', $status);
         }
 
-        $model->orderBy('id', 'DESC');
+        $model->orderBy('tenants.id', 'DESC');
         $items = $model->paginate($perPage);
 
         return [
             'items' => $items,
             'pager' => $model->pager,
         ];
+    }
+
+    public function findWithStatsByUuid(string $uuid): ?array
+    {
+        $tenant = $this->tenants->findByUuid($uuid);
+        if (! is_array($tenant)) {
+            return null;
+        }
+
+        return $this->findWithStats((int) $tenant['id']);
     }
 
     /**
@@ -98,12 +118,29 @@ class TenantService
             return ['ok' => false, 'errors' => ['general' => lang('Tenant.notFound')]];
         }
 
-        $errors = [];
-        $name   = trim((string) ($input['name'] ?? ''));
-        $plan   = (string) ($input['plan'] ?? 'trial');
+        $errors    = [];
+        $config    = config(TenantConfig::class);
+        $name      = trim((string) ($input['name'] ?? ''));
+        $plan      = (string) ($input['plan'] ?? 'trial');
+        $subdomain = array_key_exists('subdomain', $input)
+            ? strtolower(trim((string) $input['subdomain']))
+            : (string) $tenant['subdomain'];
 
         if ($name === '' || mb_strlen($name) > 150) {
             $errors['name'] = 'Nama bisnis wajib diisi (maks. 150 karakter).';
+        }
+
+        if (array_key_exists('subdomain', $input)) {
+            if (! preg_match($config->subdomainPattern, $subdomain)) {
+                $errors['subdomain'] = lang('Tenant.subdomainInvalid');
+            } elseif (in_array($subdomain, $config->reservedSubdomains, true)) {
+                $errors['subdomain'] = lang('Tenant.subdomainReserved');
+            } else {
+                $existingSub = $this->tenants->findBySubdomain($subdomain);
+                if (is_array($existingSub) && (int) $existingSub['id'] !== $tenantId) {
+                    $errors['subdomain'] = lang('Tenant.subdomainTaken');
+                }
+            }
         }
 
         if (! in_array($plan, ['trial', 'standard'], true)) {
@@ -117,6 +154,43 @@ class TenantService
             }
         }
 
+        $db    = Database::connect();
+        $owner = $db->table('users')
+            ->where('tenant_id', $tenantId)
+            ->where('role', UserRole::OWNER)
+            ->get()
+            ->getRowArray();
+
+        $hasOwnerName  = array_key_exists('owner_name', $input);
+        $hasOwnerEmail = array_key_exists('owner_email', $input);
+        $ownerName     = trim((string) ($input['owner_name'] ?? ''));
+        $ownerEmail    = strtolower(trim((string) ($input['owner_email'] ?? '')));
+        $ownerPass     = (string) ($input['owner_password'] ?? '');
+
+        if ($hasOwnerName && ($ownerName === '' || mb_strlen($ownerName) > 150)) {
+            $errors['owner_name'] = 'Nama Owner wajib diisi (maks. 150 karakter).';
+        }
+
+        if ($hasOwnerEmail) {
+            if ($ownerEmail === '' || ! filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
+                $errors['owner_email'] = 'Email Owner tidak valid.';
+            } elseif (is_array($owner)) {
+                $dupEmail = $db->table('users')
+                    ->where('tenant_id', $tenantId)
+                    ->where('email', $ownerEmail)
+                    ->where('id !=', (int) $owner['id'])
+                    ->get()
+                    ->getRowArray();
+                if (is_array($dupEmail)) {
+                    $errors['owner_email'] = 'Email sudah digunakan oleh pengguna lain di tenant ini.';
+                }
+            }
+        }
+
+        if ($ownerPass !== '' && mb_strlen($ownerPass) < 8) {
+            $errors['owner_password'] = lang('Auth.passwordTooShort');
+        }
+
         if ($errors !== []) {
             return ['ok' => false, 'errors' => $errors];
         }
@@ -124,8 +198,10 @@ class TenantService
         $trialRaw    = trim((string) ($input['trial_ends_at'] ?? ''));
         $trialEndsAt = $trialRaw === '' ? null : (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trialRaw) ? $trialRaw . ' 16:59:59' : $trialRaw);
 
+        $db->transBegin();
         $this->tenants->update($tenantId, [
             'name'           => $name,
+            'subdomain'      => $subdomain,
             'plan'           => $plan,
             'trial_ends_at'  => $trialEndsAt,
             'max_warehouses' => trim((string) ($input['max_warehouses'] ?? '')) === '' ? null : (int) $input['max_warehouses'],
@@ -133,11 +209,34 @@ class TenantService
             'max_products'   => trim((string) ($input['max_products'] ?? '')) === '' ? null : (int) $input['max_products'],
         ]);
 
+        if (is_array($owner) && ($hasOwnerName || $hasOwnerEmail || $ownerPass !== '')) {
+            $ownerUpdate = ['updated_at' => gmdate('Y-m-d H:i:s')];
+            if ($hasOwnerName) {
+                $ownerUpdate['name'] = $ownerName;
+            }
+            if ($hasOwnerEmail) {
+                $ownerUpdate['email'] = $ownerEmail;
+            }
+            if ($ownerPass !== '') {
+                $ownerUpdate['password_hash'] = password_hash($ownerPass, PASSWORD_DEFAULT);
+            }
+            $db->table('users')
+                ->where('id', (int) $owner['id'])
+                ->where('tenant_id', $tenantId)
+                ->update($ownerUpdate);
+        }
+
+        if ($db->transStatus() === false) {
+            $db->transRollback();
+            return ['ok' => false, 'errors' => ['general' => 'Gagal memperbarui data tenant.']];
+        }
+        $db->transCommit();
+
         $this->logger->log(
             'tenant.updated',
             'tenant',
             $tenantId,
-            ['plan' => $plan],
+            ['subdomain' => $subdomain, 'plan' => $plan],
             $tenantId,
             $actorUserId
         );
@@ -196,6 +295,7 @@ class TenantService
             ->update([
                 'password_hash'        => password_hash($tempPassword, PASSWORD_DEFAULT),
                 'must_change_password' => 1,
+                'session_version'      => (int) ($owner['session_version'] ?? 1) + 1,
                 'updated_at'           => gmdate('Y-m-d H:i:s'),
             ]);
 

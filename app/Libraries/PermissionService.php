@@ -8,6 +8,45 @@ use Config\Database;
 
 class PermissionService
 {
+    /** @var array<string, array<string, mixed>|null> */
+    private static array $userCache = [];
+
+    /** @var array<string, list<string>> */
+    private static array $permCache = [];
+
+    /** @var array<string, list<array<string, mixed>>> */
+    private static array $warehouseCache = [];
+
+    public static function clearCache(): void
+    {
+        self::$userCache      = [];
+        self::$permCache      = [];
+        self::$warehouseCache = [];
+    }
+
+    /**
+     * Buang cache satu user (dan cache gudangnya) setelah data user/permission
+     * atau keanggotaan gudang berubah di request yang sama.
+     */
+    public static function forgetUser(int $tenantId, int $userId): void
+    {
+        $key = $tenantId . ':' . $userId;
+        unset(self::$userCache[$key], self::$permCache[$key], self::$warehouseCache[$key]);
+    }
+
+    /**
+     * Buang seluruh cache gudang untuk satu tenant (setelah gudang berubah status/arsip).
+     */
+    public static function forgetTenantWarehouses(int $tenantId): void
+    {
+        $prefix = $tenantId . ':';
+        foreach (array_keys(self::$warehouseCache) as $key) {
+            if (str_starts_with((string) $key, $prefix)) {
+                unset(self::$warehouseCache[$key]);
+            }
+        }
+    }
+
     /**
      * @return array<string, string>
      */
@@ -25,25 +64,7 @@ class PermissionService
 
     public function hasPermission(int $userId, string $permissionKey, ?int $tenantId = null): bool
     {
-        $tid  = $tenantId ?? TenantContext::id();
-        $user = $this->findActiveTenantUser($userId, $tid);
-        if ($user === null) {
-            return false;
-        }
-
-        if ($user['role'] === UserRole::OWNER) {
-            return in_array($permissionKey, PermissionKey::ALL, true);
-        }
-
-        if ($user['role'] !== UserRole::WAREHOUSE_ADMIN) {
-            return false;
-        }
-
-        return Database::connect()->table('user_permissions')
-            ->where('tenant_id', (int) $tid)
-            ->where('user_id', $userId)
-            ->where('permission_key', $permissionKey)
-            ->countAllResults() > 0;
+        return in_array($permissionKey, $this->getPermissions($userId, $tenantId), true);
     }
 
     /**
@@ -65,6 +86,11 @@ class PermissionService
             return [];
         }
 
+        $cacheKey = (int) $tid . ':' . $userId;
+        if (isset(self::$permCache[$cacheKey])) {
+            return self::$permCache[$cacheKey];
+        }
+
         $rows = Database::connect()->table('user_permissions')
             ->select('permission_key')
             ->where('tenant_id', (int) $tid)
@@ -72,7 +98,7 @@ class PermissionService
             ->get()
             ->getResultArray();
 
-        return array_values(array_map(static fn (array $r): string => (string) $r['permission_key'], $rows));
+        return self::$permCache[$cacheKey] = array_values(array_map(static fn (array $r): string => (string) $r['permission_key'], $rows));
     }
 
     public function hasWarehouseAccess(int $userId, int $warehouseId, ?int $tenantId = null): bool
@@ -118,10 +144,15 @@ class PermissionService
             return [];
         }
 
+        $cacheKey = (int) $tid . ':' . $userId;
+        if (isset(self::$warehouseCache[$cacheKey])) {
+            return self::$warehouseCache[$cacheKey];
+        }
+
         $db = Database::connect();
 
         if ($user['role'] === UserRole::OWNER) {
-            return $db->table('warehouses')
+            return self::$warehouseCache[$cacheKey] = $db->table('warehouses')
                 ->where('tenant_id', (int) $tid)
                 ->where('archived_at IS NULL', null, false)
                 ->where('is_active', 1)
@@ -131,10 +162,10 @@ class PermissionService
         }
 
         if ($user['role'] !== UserRole::WAREHOUSE_ADMIN) {
-            return [];
+            return self::$warehouseCache[$cacheKey] = [];
         }
 
-        return $db->table('warehouse_user_access wua')
+        return self::$warehouseCache[$cacheKey] = $db->table('warehouse_user_access wua')
             ->select('w.*')
             ->join('warehouses w', 'w.tenant_id = wua.tenant_id AND w.id = wua.warehouse_id')
             ->where('wua.tenant_id', (int) $tid)
@@ -166,6 +197,11 @@ class PermissionService
             return null;
         }
 
+        $cacheKey = $tenantId . ':' . $userId;
+        if (array_key_exists($cacheKey, self::$userCache)) {
+            return self::$userCache[$cacheKey];
+        }
+
         $row = Database::connect()->table('users')
             ->select('id, tenant_id, role, is_active')
             ->where('id', $userId)
@@ -174,6 +210,6 @@ class PermissionService
             ->get()
             ->getRowArray();
 
-        return is_array($row) ? $row : null;
+        return self::$userCache[$cacheKey] = is_array($row) ? $row : null;
     }
 }

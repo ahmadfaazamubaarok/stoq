@@ -8,8 +8,14 @@ $routes->get('/', 'Home::index');
 $routes->get('/login', 'AuthController::loginForm');
 $routes->post('/login', 'AuthController::login');
 $routes->post('/logout', 'AuthController::logout');
+$routes->get('/auth/google', 'AuthController::googleRedirect');
+$routes->get('/auth/google/callback', 'AuthController::googleCallback');
+$routes->get('/auth/google/complete', 'AuthController::googleComplete');
+$routes->get('/auth/handoff', 'AuthController::handoff');
+$routes->get('/impersonate/enter', 'ImpersonateController::enter');
 
 $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes): void {
+    $routes->post('/impersonate/exit', 'ImpersonateController::exit');
     $routes->get('/account/password', 'AccountController::passwordForm');
     $routes->post('/account/password', 'AccountController::updatePassword');
 
@@ -18,11 +24,13 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('tenants', 'Admin\TenantController::index');
         $routes->get('tenants/new', 'Admin\TenantController::new');
         $routes->post('tenants', 'Admin\TenantController::create');
-        $routes->get('tenants/(:num)', 'Admin\TenantController::show/$1');
-        $routes->get('tenants/(:num)/edit', 'Admin\TenantController::edit/$1');
-        $routes->post('tenants/(:num)', 'Admin\TenantController::update/$1');
-        $routes->post('tenants/(:num)/status', 'Admin\TenantController::updateStatus/$1');
-        $routes->post('tenants/(:num)/reset-owner-password', 'Admin\TenantController::resetOwnerPassword/$1');
+        $routes->get('tenants/(:segment)', 'Admin\TenantController::show/$1');
+        $routes->get('tenants/(:segment)/edit', 'Admin\TenantController::edit/$1');
+        $routes->post('tenants/(:segment)', 'Admin\TenantController::update/$1');
+        $routes->post('tenants/(:segment)/status', 'Admin\TenantController::updateStatus/$1');
+        $routes->post('tenants/(:segment)/reset-owner-password', 'Admin\TenantController::resetOwnerPassword/$1');
+        $routes->post('tenants/(:segment)/impersonate', 'Admin\TenantController::impersonate/$1');
+        $routes->get('activity-logs', 'Admin\ActivityLogController::index');
     });
 
     $routes->get('/dashboard', 'DashboardController::index', ['filter' => 'role:owner,warehouse_admin']);
@@ -32,52 +40,51 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('warehouses', 'WarehouseController::index');
         $routes->get('warehouses/new', 'WarehouseController::new');
         $routes->post('warehouses', 'WarehouseController::create');
-        $routes->get('warehouses/(:num)', 'WarehouseController::show/$1');
-        $routes->get('warehouses/(:num)/edit', 'WarehouseController::edit/$1');
-        $routes->post('warehouses/(:num)', 'WarehouseController::update/$1');
-        $routes->post('warehouses/(:num)/archive', 'WarehouseController::archive/$1');
-        $routes->post('warehouses/(:num)/restore', 'WarehouseController::restore/$1');
+        $routes->get('warehouses/(:segment)', 'WarehouseController::show/$1');
+        $routes->get('warehouses/(:segment)/edit', 'WarehouseController::edit/$1');
+        $routes->post('warehouses/(:segment)', 'WarehouseController::update/$1');
+        $routes->post('warehouses/(:segment)/archive', 'WarehouseController::archive/$1');
+        $routes->post('warehouses/(:segment)/restore', 'WarehouseController::restore/$1');
 
         $routes->get('categories', 'CategoryController::index');
         $routes->post('categories', 'CategoryController::create');
-        $routes->get('categories/(:num)/edit', 'CategoryController::edit/$1');
-        $routes->post('categories/(:num)', 'CategoryController::update/$1');
-        $routes->post('categories/(:num)/archive', 'CategoryController::archive/$1');
-        $routes->post('categories/(:num)/restore', 'CategoryController::restore/$1');
+        $routes->get('categories/(:segment)/edit', 'CategoryController::edit/$1');
+        $routes->post('categories/(:segment)', 'CategoryController::update/$1');
+        $routes->post('categories/(:segment)/archive', 'CategoryController::archive/$1');
+        $routes->post('categories/(:segment)/restore', 'CategoryController::restore/$1');
 
         $routes->get('units', 'UnitController::index');
         $routes->post('units', 'UnitController::create');
-        $routes->get('units/(:num)/edit', 'UnitController::edit/$1');
-        $routes->post('units/(:num)', 'UnitController::update/$1');
-        $routes->post('units/(:num)/archive', 'UnitController::archive/$1');
-        $routes->post('units/(:num)/restore', 'UnitController::restore/$1');
+        $routes->get('units/(:segment)/edit', 'UnitController::edit/$1');
+        $routes->post('units/(:segment)', 'UnitController::update/$1');
+        $routes->post('units/(:segment)/archive', 'UnitController::archive/$1');
+        $routes->post('units/(:segment)/restore', 'UnitController::restore/$1');
 
         $routes->get('products', 'ProductController::index');
         $routes->get('products/new', 'ProductController::new');
         $routes->post('products', 'ProductController::create');
-        $routes->get('products/(:num)', 'ProductController::show/$1');
-        $routes->get('products/(:num)/edit', 'ProductController::edit/$1');
-        $routes->post('products/(:num)', 'ProductController::update/$1');
-        $routes->post('products/(:num)/archive', 'ProductController::archive/$1');
-        $routes->post('products/(:num)/restore', 'ProductController::restore/$1');
+        $routes->get('products/(:segment)', 'ProductController::show/$1');
+        $routes->get('products/(:segment)/edit', 'ProductController::edit/$1');
+        $routes->post('products/(:segment)', 'ProductController::update/$1');
+        $routes->post('products/(:segment)/archive', 'ProductController::archive/$1');
+        $routes->post('products/(:segment)/restore', 'ProductController::restore/$1');
 
         $routes->get('users', 'UserController::index');
         $routes->get('users/new', 'UserController::new');
         $routes->post('users', 'UserController::create');
-        $routes->get('users/(:num)', 'UserController::show/$1');
-        $routes->get('users/(:num)/edit', 'UserController::edit/$1');
-        $routes->post('users/(:num)', 'UserController::update/$1');
-        $routes->post('users/(:num)/status', 'UserController::updateStatus/$1');
-        $routes->post('users/(:num)/reset-password', 'UserController::resetPassword/$1');
+        $routes->get('users/(:segment)', 'UserController::show/$1');
+        $routes->get('users/(:segment)/edit', 'UserController::edit/$1');
+        $routes->post('users/(:segment)', 'UserController::update/$1');
+        $routes->post('users/(:segment)/status', 'UserController::updateStatus/$1');
+        $routes->post('users/(:segment)/reset-password', 'UserController::resetPassword/$1');
 
         $routes->post('inventory/min-stock', 'InventoryController::updateMinStock');
-        $routes->get('activity-logs', 'ActivityLogController::index');
     });
 
     // Stock, Inventory, Reports & Transaction Routes (Owner + permitted Warehouse Admin)
     $routes->group('', ['filter' => 'role:owner,warehouse_admin'], static function (RouteCollection $routes): void {
         $routes->get('inventory', 'InventoryController::index', ['filter' => 'permission:stock.view']);
-        $routes->get('inventory/warehouse/(:num)', 'InventoryController::warehouse/$1', ['filter' => 'permission:stock.view']);
+        $routes->get('inventory/warehouse/(:segment)', 'InventoryController::warehouse/$1', ['filter' => 'permission:stock.view']);
 
         $routes->get('reports/stock', 'ReportController::stock', ['filter' => 'permission:report.view']);
         $routes->get('reports/stock-card', 'ReportController::stockCard', ['filter' => 'permission:report.view']);
@@ -85,7 +92,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('reports/low-stock', 'ReportController::lowStock', ['filter' => 'permission:report.view']);
 
         $routes->get('transactions', 'TransactionController::index', ['filter' => 'permission:transaction.view']);
-        $routes->get('transactions/(:num)', 'TransactionController::show/$1', ['filter' => 'permission:transaction.view']);
+        $routes->get('transactions/(:segment)', 'TransactionController::show/$1', ['filter' => 'permission:transaction.view']);
 
         $routes->get('transactions/in/new', 'TransactionController::newIn', ['filter' => 'permission:stock.in']);
         $routes->post('transactions/in/new', 'TransactionController::postIn', ['filter' => 'permission:stock.in']);
@@ -96,7 +103,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('transactions/adjustment/new', 'TransactionController::newAdjustment', ['filter' => 'permission:stock.adjust']);
         $routes->post('transactions/adjustment/new', 'TransactionController::postAdjustment', ['filter' => 'permission:stock.adjust']);
 
-        $routes->post('transactions/(:num)/reverse', 'TransactionController::reverse', ['filter' => 'role:owner']);
+        $routes->post('transactions/(:segment)/reverse', 'TransactionController::reverse/$1', ['filter' => 'role:owner']);
 
         $routes->get('api/warehouse-products', 'TransactionController::warehouseProducts', ['filter' => 'permission:stock.in,stock.out,stock.adjust,stock.view']);
     });

@@ -76,6 +76,26 @@ class TransactionQueryService
         ];
     }
 
+    public function findDetailByUuid(int $userId, string $uuid): ?array
+    {
+        if (! Uuid::isValid($uuid)) {
+            return null;
+        }
+
+        $row = Database::connect()->table('stock_transactions')
+            ->select('id')
+            ->where('tenant_id', (int) TenantContext::id())
+            ->where('uuid', $uuid)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($row)) {
+            return null;
+        }
+
+        return $this->findDetail($userId, (int) $row['id']);
+    }
+
     /**
      * @return array{
      *     transaction: array<string, mixed>,
@@ -117,7 +137,7 @@ class TransactionQueryService
             ->getResultArray();
 
         $reversedBy = $db->table('stock_transactions')
-            ->select('id, transaction_no, created_at')
+            ->select('id, uuid, transaction_no, created_at')
             ->where('tenant_id', $tenantId)
             ->where('reverses_transaction_id', $transactionId)
             ->get()
@@ -126,7 +146,7 @@ class TransactionQueryService
         $reverses = null;
         if ($tx['reverses_transaction_id'] !== null) {
             $reverses = $db->table('stock_transactions')
-                ->select('id, transaction_no')
+                ->select('id, uuid, transaction_no')
                 ->where('tenant_id', $tenantId)
                 ->where('id', (int) $tx['reverses_transaction_id'])
                 ->get()
@@ -153,7 +173,7 @@ class TransactionQueryService
 
         $db      = Database::connect();
         $builder = $db->table('products p')
-            ->select('p.id, p.sku, p.barcode, p.name, u.name AS unit_name, u.allow_decimal, COALESCE(ws.quantity, 0.000) AS current_stock')
+            ->select('p.id, p.sku, p.barcode, p.name, p.purchase_price, p.selling_price, u.name AS unit_name, u.allow_decimal, COALESCE(ws.quantity, 0.000) AS current_stock')
             ->join('units u', 'u.tenant_id = p.tenant_id AND u.id = p.unit_id')
             ->join('warehouse_stocks ws', 'ws.tenant_id = p.tenant_id AND ws.product_id = p.id AND ws.warehouse_id = ' . $warehouseId, 'left')
             ->where('p.tenant_id', $tenantId)

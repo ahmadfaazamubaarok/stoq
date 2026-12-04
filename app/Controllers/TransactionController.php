@@ -24,6 +24,7 @@ class TransactionController extends BaseController
 
         $userId  = (int) session()->get('auth_user_id');
         $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage = $this->resolvePerPage();
         $filters = [
             'date_from'    => (string) ($this->request->getGet('date_from') ?? ''),
             'date_to'      => (string) ($this->request->getGet('date_to') ?? ''),
@@ -33,15 +34,22 @@ class TransactionController extends BaseController
             'created_by'   => (string) ($this->request->getGet('created_by') ?? ''),
         ];
 
-        $result     = (new TransactionQueryService())->listTransactions($userId, $filters, $page, 20);
+        $result     = (new TransactionQueryService())->listTransactions($userId, $filters, $page, $perPage);
         $warehouses = (new PermissionService())->getAccessibleWarehouses($userId);
-        $products   = (new ProductModel())->where('archived_at IS NULL', null, false)->orderBy('name', 'ASC')->findAll();
+        $products   = (new ProductModel())->select('id, sku, name')->where('archived_at IS NULL', null, false)->orderBy('name', 'ASC')->findAll();
         $users      = Database::connect()->table('users')
             ->select('id, name')
             ->where('tenant_id', (int) TenantContext::id())
             ->orderBy('name', 'ASC')
             ->get()
             ->getResultArray();
+
+        $permSvc    = new PermissionService();
+        $canCreate  = $permSvc->hasPermission($userId, \App\Enums\PermissionKey::STOCK_IN)
+            || $permSvc->hasPermission($userId, \App\Enums\PermissionKey::STOCK_OUT)
+            || $permSvc->hasPermission($userId, \App\Enums\PermissionKey::STOCK_ADJUST);
+
+        $todayWib = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d');
 
         return view('transactions/index', [
             'title'        => lang('Transactions.title'),
@@ -53,15 +61,18 @@ class TransactionController extends BaseController
             'warehouses'   => $warehouses,
             'products'     => $products,
             'users'        => $users,
+            'reasons'      => AdjustmentReason::labels(),
+            'todayWib'     => $todayWib,
+            'formToken'    => $canCreate ? $this->issueFormToken() : '',
         ]);
     }
 
-    public function show(int $id): string
+    public function show(string $uuid): string
     {
         helper('format');
 
         $userId = (int) session()->get('auth_user_id');
-        $detail = (new TransactionQueryService())->findDetail($userId, $id);
+        $detail = (new TransactionQueryService())->findDetailByUuid($userId, $uuid);
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Transactions.notFound'));
         }
@@ -106,17 +117,27 @@ class TransactionController extends BaseController
         return $this->handlePost(TransactionType::ADJUSTMENT);
     }
 
-    public function reverse(int $id): RedirectResponse
+    public function reverse(string $uuid): RedirectResponse
     {
         $userId = (int) session()->get('auth_user_id');
-        $notes  = (string) $this->request->getPost('notes');
+        $detail = (new TransactionQueryService())->findDetailByUuid($userId, $uuid);
+        if ($detail === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Transactions.notFound'));
+        }
 
-        $result = (new StockService())->reverse($userId, $id, $notes);
+        $notes  = (string) $this->request->getPost('notes');
+        $result = (new StockService())->reverse($userId, (int) $detail['transaction']['id'], $notes);
         if (! $result['ok']) {
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal melakukan reversal.');
         }
 
-        return redirect()->to('/transactions/' . $result['transaction_id'])
+        $rev = \Config\Database::connect()->table('stock_transactions')
+            ->select('uuid')
+            ->where('id', (int) $result['transaction_id'])
+            ->get()
+            ->getRowArray();
+
+        return redirect()->to('/transactions/' . ($rev['uuid'] ?? $uuid))
             ->with('success', lang('Transactions.reversedSuccess') . $result['transaction_no']);
     }
 
@@ -135,15 +156,21 @@ class TransactionController extends BaseController
         return $this->response->setJSON(['products' => $products]);
     }
 
+    private function issueFormToken(): string
+    {
+        $token  = bin2hex(random_bytes(16));
+        $tokens = (array) session()->get('stock_form_tokens');
+        $tokens[] = $token;
+        session()->set('stock_form_tokens', array_slice($tokens, -10));
+
+        return $token;
+    }
+
     private function renderForm(string $type): string
     {
         $userId     = (int) session()->get('auth_user_id');
         $warehouses = (new PermissionService())->getAccessibleWarehouses($userId);
-        $token      = bin2hex(random_bytes(16));
-
-        $tokens   = (array) session()->get('stock_form_tokens');
-        $tokens[] = $token;
-        session()->set('stock_form_tokens', array_slice($tokens, -10));
+        $token      = $this->issueFormToken();
 
         $title = match ($type) {
             TransactionType::IN         => lang('Transactions.inTitle'),
@@ -190,6 +217,7 @@ class TransactionController extends BaseController
                 'product_id'  => (int) $row['product_id'],
                 'quantity'    => $row['quantity'] ?? '',
                 'counted_qty' => $row['quantity'] ?? '',
+                'unit_price'  => $row['unit_price'] ?? null,
                 'line_notes'  => $row['line_notes'] ?? null,
             ];
         }
@@ -205,7 +233,13 @@ class TransactionController extends BaseController
             return redirect()->back()->withInput()->with('error', $result['error'] ?? 'Gagal mencatat transaksi.');
         }
 
-        return redirect()->to('/transactions/' . $result['transaction_id'])
+        $tx = \Config\Database::connect()->table('stock_transactions')
+            ->select('uuid')
+            ->where('id', (int) $result['transaction_id'])
+            ->get()
+            ->getRowArray();
+
+        return redirect()->to('/transactions/' . ($tx['uuid'] ?? ''))
             ->with('success', lang('Transactions.postedSuccess') . $result['transaction_no']);
     }
 }

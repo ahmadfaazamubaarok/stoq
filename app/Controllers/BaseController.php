@@ -46,4 +46,12 @@ abstract class BaseController extends Controller
         // Preload any models, libraries, etc, here.
         // $this->session = service('session');
     }
+
+    protected function resolvePerPage(int $default = 25): int
+    {
+        $allowed = [25, 50, 100];
+        $val     = (int) ($this->request->getGet('per_page') ?? $default);
+
+        return in_array($val, $allowed, true) ? $val : $default;
+    }
 }

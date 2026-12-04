@@ -14,6 +14,7 @@ class WarehouseModel extends TenantModel
     protected $dateFormat       = 'datetime';
 
     protected $allowedFields = [
+        'uuid',
         'code',
         'name',
         'address',

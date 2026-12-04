@@ -2,13 +2,16 @@
 
 namespace App\Libraries;
 
+use App\Enums\TenantStatus;
 use App\Models\UserModel;
+use Config\Database;
 use Config\Services;
 
 class AuthService
 {
-    public const MAX_LOGIN_ATTEMPTS = 5;
-    public const THROTTLE_SECONDS   = 60;
+    public const MAX_LOGIN_ATTEMPTS    = 5;
+    public const MAX_IP_LOGIN_ATTEMPTS = 20;
+    public const THROTTLE_SECONDS      = 60;
 
     private UserModel $users;
     private ActivityLogger $logger;
@@ -26,9 +29,13 @@ class AuthService
     {
         $normalizedEmail = strtolower(trim($email));
         $throttler       = Services::throttler();
-        $throttleKey     = 'login_' . md5($ipAddress . '|' . $normalizedEmail . '|' . (string) (TenantContext::id() ?? 'platform'));
+        $ipThrottleKey   = 'login_ip_' . md5($ipAddress);
+        $acctThrottleKey = 'login_acct_' . md5($normalizedEmail . '|' . (string) (TenantContext::id() ?? 'platform'));
 
-        if (! $throttler->check($throttleKey, self::MAX_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)) {
+        if (
+            ! $throttler->check($ipThrottleKey, self::MAX_IP_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+            || ! $throttler->check($acctThrottleKey, self::MAX_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+        ) {
             $this->logger->log('auth.login_throttled', 'user', null, [
                 'email' => $normalizedEmail,
             ]);
@@ -41,23 +48,128 @@ class AuthService
 
         $user = $this->findUserForCurrentContext($normalizedEmail);
 
-        if ($user === null || (int) $user['is_active'] !== 1 || ! password_verify($password, (string) $user['password_hash'])) {
-            $this->logger->log('auth.login_failed', 'user', $user['id'] ?? null, [
-                'email' => $normalizedEmail,
+        if ($user !== null && (int) $user['is_active'] === 1 && password_verify($password, (string) $user['password_hash'])) {
+            $mustChange = (int) $user['must_change_password'] === 1;
+            $this->establishSession($user, $mustChange, 'auth.login_success');
+
+            return [
+                'ok'                   => true,
+                'user'                 => $user,
+                'must_change_password' => $mustChange,
+            ];
+        }
+
+        if (TenantContext::isPlatform()) {
+            $tenantUser = $this->findTenantUserForCentralLogin($normalizedEmail, $password);
+            if ($tenantUser !== null) {
+                if (! empty($tenantUser['__ambiguous'])) {
+                    return [
+                        'ok'    => false,
+                        'error' => 'Email terdaftar di lebih dari satu bisnis. Silakan login melalui subdomain bisnis Anda.',
+                    ];
+                }
+
+                return [
+                    'ok'                   => true,
+                    'user'                 => $tenantUser,
+                    'must_change_password' => (int) $tenantUser['must_change_password'] === 1,
+                    'redirect_subdomain'   => (string) $tenantUser['tenant_subdomain'],
+                ];
+            }
+        }
+
+        $this->logger->log('auth.login_failed', 'user', $user['id'] ?? null, [
+            'email' => $normalizedEmail,
+        ]);
+
+        return [
+            'ok'    => false,
+            'error' => lang('Auth.invalidCredentials'),
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, error?: string, user?: array<string, mixed>}
+     */
+    public function attemptGoogleLogin(string $email, string $ipAddress): array
+    {
+        $normalizedEmail = strtolower(trim($email));
+        $throttler       = Services::throttler();
+        $ipThrottleKey   = 'login_google_ip_' . md5($ipAddress);
+        $acctThrottleKey = 'login_google_acct_' . md5($normalizedEmail . '|' . (string) (TenantContext::id() ?? 'platform'));
+
+        if (
+            ! $throttler->check($ipThrottleKey, self::MAX_IP_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+            || ! $throttler->check($acctThrottleKey, self::MAX_LOGIN_ATTEMPTS, self::THROTTLE_SECONDS)
+        ) {
+            $this->logger->log('auth.login_throttled', 'user', null, [
+                'email'    => $normalizedEmail,
+                'provider' => 'google',
             ]);
 
             return [
                 'ok'    => false,
-                'error' => lang('Auth.invalidCredentials'),
+                'error' => lang('Auth.tooManyAttempts'),
             ];
         }
 
+        $user = $this->findUserForCurrentContext($normalizedEmail);
+
+        if ($user !== null && (int) $user['is_active'] === 1) {
+            $this->establishSession($user, false, 'auth.login_google_success');
+
+            return [
+                'ok'   => true,
+                'user' => $user,
+            ];
+        }
+
+        if (TenantContext::isPlatform()) {
+            $tenantUser = $this->findTenantUserForCentralLogin($normalizedEmail, null);
+            if ($tenantUser !== null) {
+                if (! empty($tenantUser['__ambiguous'])) {
+                    return [
+                        'ok'    => false,
+                        'error' => 'Email terdaftar di lebih dari satu bisnis. Silakan login melalui subdomain bisnis Anda.',
+                    ];
+                }
+
+                return [
+                    'ok'                 => true,
+                    'user'               => $tenantUser,
+                    'redirect_subdomain' => (string) $tenantUser['tenant_subdomain'],
+                ];
+            }
+        }
+
+        $this->logger->log('auth.login_failed', 'user', $user['id'] ?? null, [
+            'email'    => $normalizedEmail,
+            'provider' => 'google',
+        ]);
+
+        return [
+            'ok'    => false,
+            'error' => lang('Auth.googleUserNotFound'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    public function completeHandoffLogin(array $user, bool $mustChange, string $logAction): void
+    {
+        $this->establishSession($user, $mustChange, $logAction);
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function establishSession(array $user, bool $mustChange, string $logAction): void
+    {
         $session = session();
         if (ENVIRONMENT !== 'testing') {
             $session->regenerate(true);
         }
-
-        $mustChange = (int) $user['must_change_password'] === 1;
 
         $session->set([
             'auth_user_id'              => (int) $user['id'],
@@ -65,6 +177,7 @@ class AuthService
             'auth_role'                 => (string) $user['role'],
             'auth_user_name'            => (string) $user['name'],
             'auth_must_change_password' => $mustChange,
+            'auth_session_version'      => (int) ($user['session_version'] ?? 1),
         ]);
 
         $this->users->update((int) $user['id'], [
@@ -72,19 +185,13 @@ class AuthService
         ]);
 
         $this->logger->log(
-            'auth.login_success',
+            $logAction,
             'user',
             (int) $user['id'],
             ['role' => $user['role']],
             $user['tenant_id'] !== null ? (int) $user['tenant_id'] : null,
             (int) $user['id']
         );
-
-        return [
-            'ok'                   => true,
-            'user'                 => $user,
-            'must_change_password' => $mustChange,
-        ];
     }
 
     /**
@@ -114,12 +221,18 @@ class AuthService
             ];
         }
 
+        $newVersion = (int) ($user['session_version'] ?? 1) + 1;
         $this->users->update($userId, [
             'password_hash'        => password_hash($newPassword, PASSWORD_DEFAULT),
             'must_change_password' => 0,
+            'session_version'      => $newVersion,
         ]);
 
+        if (ENVIRONMENT !== 'testing') {
+            session()->regenerate(true);
+        }
         session()->set('auth_must_change_password', false);
+        session()->set('auth_session_version', $newVersion);
 
         $this->logger->log(
             'auth.password_changed',
@@ -156,6 +269,7 @@ class AuthService
             'auth_role',
             'auth_user_name',
             'auth_must_change_password',
+            'auth_session_version',
         ]);
 
         if (ENVIRONMENT !== 'testing') {
@@ -178,5 +292,42 @@ class AuthService
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function findTenantUserForCentralLogin(string $email, ?string $password): ?array
+    {
+        $rows = Database::connect()->table('users u')
+            ->select('u.*, t.subdomain AS tenant_subdomain')
+            ->join('tenants t', 't.id = u.tenant_id')
+            ->where('u.email', $email)
+            ->where('u.is_active', 1)
+            ->where('t.status', TenantStatus::ACTIVE)
+            ->orderBy('u.id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        if ($password === null) {
+            if (count($rows) > 1) {
+                return ['__ambiguous' => true];
+            }
+
+            return $rows[0] ?? null;
+        }
+
+        $matched = [];
+        foreach ($rows as $row) {
+            if (password_verify($password, (string) $row['password_hash'])) {
+                $matched[] = $row;
+            }
+        }
+
+        if (count($matched) > 1) {
+            return ['__ambiguous' => true];
+        }
+
+        return $matched[0] ?? null;
     }
 }

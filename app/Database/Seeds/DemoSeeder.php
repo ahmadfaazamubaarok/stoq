@@ -89,6 +89,8 @@ class DemoSeeder extends Seeder
             'category_id'       => (string) $cat1,
             'unit_id'           => (string) $kgRow['id'],
             'default_min_stock' => '10',
+            'purchase_price'    => '85000',
+            'selling_price'     => '120000',
         ], $ownerId)['id'];
 
         $p2 = (int) $prodSvc->create([
@@ -98,6 +100,8 @@ class DemoSeeder extends Seeder
             'category_id'       => (string) $cat1,
             'unit_id'           => (string) $kgRow['id'],
             'default_min_stock' => '15',
+            'purchase_price'    => '28000',
+            'selling_price'     => '42000',
         ], $ownerId)['id'];
 
         $p3 = (int) $prodSvc->create([
@@ -106,6 +110,8 @@ class DemoSeeder extends Seeder
             'category_id'       => (string) $cat2,
             'unit_id'           => (string) $pcsRow['id'],
             'default_min_stock' => '50',
+            'purchase_price'    => '2500',
+            'selling_price'     => '4000',
         ], $ownerId)['id'];
 
         $adminRes = (new TenantUserService())->createWarehouseAdmin([

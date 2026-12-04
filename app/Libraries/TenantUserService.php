@@ -48,15 +48,16 @@ class TenantUserService
         $model->orderBy('name', 'ASC');
         $items = $model->paginate($perPage);
 
-        $userIds          = array_map(static fn (array $u): int => (int) $u['id'], $items);
-        $warehousesByUser = [];
-        $permsByUser      = [];
+        $userIds             = array_map(static fn (array $u): int => (int) $u['id'], $items);
+        $warehousesByUser    = [];
+        $warehouseIdsByUser  = [];
+        $permsByUser         = [];
 
         if ($userIds !== []) {
             $db = Database::connect();
 
             $wuaRows = $db->table('warehouse_user_access wua')
-                ->select('wua.user_id, w.name AS warehouse_name')
+                ->select('wua.user_id, wua.warehouse_id, w.name AS warehouse_name')
                 ->join('warehouses w', 'w.tenant_id = wua.tenant_id AND w.id = wua.warehouse_id')
                 ->where('wua.tenant_id', $tenantId)
                 ->whereIn('wua.user_id', $userIds)
@@ -65,7 +66,8 @@ class TenantUserService
                 ->getResultArray();
 
             foreach ($wuaRows as $row) {
-                $warehousesByUser[(int) $row['user_id']][] = (string) $row['warehouse_name'];
+                $warehousesByUser[(int) $row['user_id']][]   = (string) $row['warehouse_name'];
+                $warehouseIdsByUser[(int) $row['user_id']][] = (int) $row['warehouse_id'];
             }
 
             $permRows = $db->table('user_permissions')
@@ -81,11 +83,33 @@ class TenantUserService
         }
 
         return [
-            'items'              => $items,
-            'pager'              => $model->pager,
-            'warehouses_by_user' => $warehousesByUser,
-            'perms_by_user'      => $permsByUser,
+            'items'                 => $items,
+            'pager'                 => $model->pager,
+            'warehouses_by_user'    => $warehousesByUser,
+            'warehouse_ids_by_user' => $warehouseIdsByUser,
+            'perms_by_user'         => $permsByUser,
         ];
+    }
+
+    public function findWarehouseAdminByUuid(string $uuid): ?array
+    {
+        if (! Uuid::isValid($uuid)) {
+            return null;
+        }
+
+        $row = Database::connect()->table('users')
+            ->select('id')
+            ->where('tenant_id', (int) TenantContext::id())
+            ->where('uuid', $uuid)
+            ->where('role', UserRole::WAREHOUSE_ADMIN)
+            ->get()
+            ->getRowArray();
+
+        if (! is_array($row)) {
+            return null;
+        }
+
+        return $this->findWarehouseAdmin((int) $row['id']);
     }
 
     /**
@@ -155,6 +179,7 @@ class TenantUserService
         $db->transBegin();
         try {
             $db->table('users')->insert([
+                'uuid'                 => Uuid::v4(),
                 'tenant_id'            => $tenantId,
                 'role'                 => UserRole::WAREHOUSE_ADMIN,
                 'name'                 => $name,
@@ -186,6 +211,8 @@ class TenantUserService
             'warehouse_ids' => $warehouseIds,
             'permissions'   => $permissions,
         ], $tenantId, $actorUserId);
+
+        PermissionService::forgetUser($tenantId, $userId);
 
         return ['ok' => true, 'id' => $userId];
     }
@@ -242,6 +269,8 @@ class TenantUserService
             'permissions'   => $permissions,
         ], $tenantId, $actorUserId);
 
+        PermissionService::forgetUser($tenantId, $userId);
+
         return ['ok' => true];
     }
 
@@ -267,6 +296,8 @@ class TenantUserService
         $this->logger->log('user.status_changed', 'user', $userId, [
             'is_active' => $active ? 1 : 0,
         ], $tenantId, $actorUserId);
+
+        PermissionService::forgetUser($tenantId, $userId);
 
         return ['ok' => true];
     }
@@ -295,10 +326,13 @@ class TenantUserService
             ->update([
                 'password_hash'        => password_hash($tempPassword, PASSWORD_DEFAULT),
                 'must_change_password' => 1,
+                'session_version'      => (int) ($existing['session_version'] ?? 1) + 1,
                 'updated_at'           => gmdate('Y-m-d H:i:s'),
             ]);
 
         $this->logger->log('user.password_reset', 'user', $userId, [], $tenantId, $actorUserId);
+
+        PermissionService::forgetUser($tenantId, $userId);
 
         return ['ok' => true, 'temporary_password' => $tempPassword];
     }

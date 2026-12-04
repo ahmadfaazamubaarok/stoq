@@ -508,7 +508,7 @@ Gunakan PHPUnit/CI4 test tooling yang ada.
 
 | Tanggal | Keputusan / Penyimpangan | Alasan | Disetujui user? |
 |---|---|---|---|
-| | | | |
+| 2026-12-03 | Perubahan D11: Tambah fitur **Impersonate** untuk Super Admin masuk ke POV Owner tenant aktif (`ImpersonateController`, `Admin\TenantController::impersonate`) dengan token satu kali pakai, banner mode impersonate, dan audit log `auth.impersonate_start` / `auth.impersonate_exit`. | Super Admin perlu melihat langsung kondisi & permasalahan di akun klien. | Ya |
 
 ## 19. Pertanyaan Terbuka (isi sebelum/selama Fase 0)
 

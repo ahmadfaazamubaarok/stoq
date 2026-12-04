@@ -14,6 +14,7 @@ class UnitModel extends TenantModel
     protected $dateFormat       = 'datetime';
 
     protected $allowedFields = [
+        'uuid',
         'name',
         'allow_decimal',
         'archived_at',

@@ -3,11 +3,11 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc(lang('Catalog.warehouseEditTitle')) ?></h1>
-    <a href="/warehouses/<?= (int) $warehouse['id'] ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    <a href="/warehouses/<?= esc($warehouse['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
 </div>
 
 <div class="card" style="max-width: 640px;">
-    <form method="post" action="/warehouses/<?= (int) $warehouse['id'] ?>">
+    <form method="post" action="/warehouses/<?= esc($warehouse['uuid']) ?>">
         <?= csrf_field() ?>
 
         <div class="form-grid-2">
@@ -50,7 +50,7 @@
 
         <div style="display:flex;gap:var(--space-sm);">
             <button type="submit" class="btn btn-primary"><?= esc(lang('App.save')) ?></button>
-            <a href="/warehouses/<?= (int) $warehouse['id'] ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
+            <a href="/warehouses/<?= esc($warehouse['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
         </div>
     </form>
 </div>

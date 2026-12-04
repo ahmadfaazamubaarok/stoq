@@ -7,7 +7,7 @@
 </div>
 
 <div class="card" style="max-width: 480px;">
-    <form method="post" action="/units/<?= (int) $unit['id'] ?>">
+    <form method="post" action="/units/<?= esc($unit['uuid']) ?>">
         <?= csrf_field() ?>
         <div class="form-group">
             <label class="form-label" for="name">Nama Satuan</label>

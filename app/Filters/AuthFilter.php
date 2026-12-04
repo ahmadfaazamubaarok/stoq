@@ -41,7 +41,17 @@ class AuthFilter implements FilterInterface
             return redirect()->to('/login')->with('error', lang('Auth.accountInactive'));
         }
 
-        $mustChange = (int) $user['must_change_password'] === 1;
+        if ($session->get('impersonator_id') === null) {
+            $sessionVersion = $session->get('auth_session_version');
+            $userVersion    = (int) ($user['session_version'] ?? 1);
+            if ($sessionVersion !== null && (int) $sessionVersion !== $userVersion) {
+                (new AuthService())->logout();
+
+                return redirect()->to('/login')->with('error', 'Sesi Anda telah berakhir karena kata sandi diubah. Silakan login kembali.');
+            }
+        }
+
+        $mustChange = (int) $user['must_change_password'] === 1 && $session->get('impersonator_id') === null;
         $session->set('auth_must_change_password', $mustChange);
         $session->set('auth_role', (string) $user['role']);
         $session->set('auth_user_name', (string) $user['name']);

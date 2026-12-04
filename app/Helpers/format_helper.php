@@ -22,3 +22,13 @@ if (! function_exists('format_id_number')) {
         return number_format((float) $number, $decimals, ',', '.');
     }
 }
+
+if (! function_exists('format_idr')) {
+    function format_idr(float|int|string $amount, int $decimals = 0): string
+    {
+        $val    = (float) $amount;
+        $prefix = $val < 0 ? '-Rp ' : 'Rp ';
+
+        return $prefix . number_format(abs($val), $decimals, ',', '.');
+    }
+}

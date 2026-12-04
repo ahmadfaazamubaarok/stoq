@@ -38,9 +38,9 @@ class CategoryController extends BaseController
         return redirect()->to('/categories')->with('success', lang('Catalog.categoryCreated'));
     }
 
-    public function edit(int $id): string
+    public function edit(string $uuid): string
     {
-        $category = (new CategoryModel())->find($id);
+        $category = (new CategoryModel())->findByUuid($uuid);
         if (! is_array($category)) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.categoryNotFound'));
         }
@@ -52,10 +52,15 @@ class CategoryController extends BaseController
         ]);
     }
 
-    public function update(int $id): RedirectResponse
+    public function update(string $uuid): RedirectResponse
     {
+        $category = (new CategoryModel())->findByUuid($uuid);
+        if (! is_array($category)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.categoryNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new CategoryService())->update($id, $this->request->getPost(), $actorId);
+        $result  = (new CategoryService())->update((int) $category['id'], $this->request->getPost(), $actorId);
 
         if (! $result['ok']) {
             if (($result['errors']['general'] ?? '') === lang('Catalog.categoryNotFound')) {
@@ -71,10 +76,15 @@ class CategoryController extends BaseController
         return redirect()->to('/categories')->with('success', lang('Catalog.categoryUpdated'));
     }
 
-    public function archive(int $id): RedirectResponse
+    public function archive(string $uuid): RedirectResponse
     {
+        $category = (new CategoryModel())->findByUuid($uuid);
+        if (! is_array($category)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.categoryNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new CategoryService())->archive($id, $actorId);
+        $result  = (new CategoryService())->archive((int) $category['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.categoryNotFound')) {
@@ -87,10 +97,15 @@ class CategoryController extends BaseController
         return redirect()->to('/categories')->with('success', lang('Catalog.categoryArchived'));
     }
 
-    public function restore(int $id): RedirectResponse
+    public function restore(string $uuid): RedirectResponse
     {
+        $category = (new CategoryModel())->findByUuid($uuid);
+        if (! is_array($category)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.categoryNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new CategoryService())->restore($id, $actorId);
+        $result  = (new CategoryService())->restore((int) $category['id'], $actorId);
 
         if (! $result['ok']) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.categoryNotFound'));

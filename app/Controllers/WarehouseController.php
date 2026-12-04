@@ -14,22 +14,28 @@ class WarehouseController extends BaseController
 
         $search  = (string) ($this->request->getGet('q') ?? '');
         $archive = (string) ($this->request->getGet('archive') ?? 'active');
-        $result  = (new WarehouseService())->list($search, $archive, 20);
+        $perPage = $this->resolvePerPage();
+        $service = new WarehouseService();
+        $result  = $service->list($search, $archive, $perPage);
 
         return view('warehouses/index', [
-            'title'      => lang('Catalog.warehousesTitle'),
-            'warehouses' => $result['items'],
-            'pager'      => $result['pager'],
-            'search'     => $search,
-            'archive'    => $archive,
+            'title'       => lang('Catalog.warehousesTitle'),
+            'warehouses'  => $result['items'],
+            'pager'       => $result['pager'],
+            'perPage'     => $perPage,
+            'search'      => $search,
+            'archive'     => $archive,
+            'defaultCode' => $service->suggestCode(),
+            'errors'      => session()->getFlashdata('errors') ?? [],
         ]);
     }
 
     public function new(): string
     {
         return view('warehouses/new', [
-            'title'  => lang('Catalog.warehouseCreateTitle'),
-            'errors' => session()->getFlashdata('errors') ?? [],
+            'title'       => lang('Catalog.warehouseCreateTitle'),
+            'defaultCode' => (new WarehouseService())->suggestCode(),
+            'errors'      => session()->getFlashdata('errors') ?? [],
         ]);
     }
 
@@ -45,15 +51,18 @@ class WarehouseController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data gudang.');
         }
 
-        return redirect()->to('/warehouses/' . $result['id'])
+        $wh = (new \App\Models\WarehouseModel())->find((int) $result['id']);
+
+        return redirect()->to('/warehouses/' . ($wh['uuid'] ?? ''))
             ->with('success', lang('Catalog.warehouseCreated'));
     }
 
-    public function show(int $id): string
+    public function show(string $uuid): string
     {
         helper('format');
 
-        $detail = (new WarehouseService())->detail($id);
+        $wh     = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        $detail = $wh !== null ? (new WarehouseService())->detail((int) $wh['id']) : null;
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.warehouseNotFound'));
         }
@@ -67,9 +76,10 @@ class WarehouseController extends BaseController
         ]);
     }
 
-    public function edit(int $id): string
+    public function edit(string $uuid): string
     {
-        $detail = (new WarehouseService())->detail($id);
+        $wh     = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        $detail = $wh !== null ? (new WarehouseService())->detail((int) $wh['id']) : null;
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.warehouseNotFound'));
         }
@@ -81,10 +91,15 @@ class WarehouseController extends BaseController
         ]);
     }
 
-    public function update(int $id): RedirectResponse
+    public function update(string $uuid): RedirectResponse
     {
+        $wh = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        if ($wh === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.warehouseNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new WarehouseService())->update($id, $this->request->getPost(), $actorId);
+        $result  = (new WarehouseService())->update((int) $wh['id'], $this->request->getPost(), $actorId);
 
         if (! $result['ok']) {
             if (($result['errors']['general'] ?? '') === lang('Catalog.warehouseNotFound')) {
@@ -97,14 +112,19 @@ class WarehouseController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data gudang.');
         }
 
-        return redirect()->to('/warehouses/' . $id)
+        return redirect()->to('/warehouses/' . $uuid)
             ->with('success', lang('Catalog.warehouseUpdated'));
     }
 
-    public function archive(int $id): RedirectResponse
+    public function archive(string $uuid): RedirectResponse
     {
+        $wh = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        if ($wh === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.warehouseNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new WarehouseService())->archive($id, $actorId);
+        $result  = (new WarehouseService())->archive((int) $wh['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.warehouseNotFound')) {
@@ -114,13 +134,18 @@ class WarehouseController extends BaseController
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal mengarsipkan gudang.');
         }
 
-        return redirect()->to('/warehouses/' . $id)->with('success', lang('Catalog.warehouseArchived'));
+        return redirect()->to('/warehouses/' . $uuid)->with('success', lang('Catalog.warehouseArchived'));
     }
 
-    public function restore(int $id): RedirectResponse
+    public function restore(string $uuid): RedirectResponse
     {
+        $wh = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        if ($wh === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.warehouseNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new WarehouseService())->restore($id, $actorId);
+        $result  = (new WarehouseService())->restore((int) $wh['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.warehouseNotFound')) {
@@ -130,6 +155,6 @@ class WarehouseController extends BaseController
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal mengaktifkan gudang.');
         }
 
-        return redirect()->to('/warehouses/' . $id)->with('success', lang('Catalog.warehouseRestored'));
+        return redirect()->to('/warehouses/' . $uuid)->with('success', lang('Catalog.warehouseRestored'));
     }
 }

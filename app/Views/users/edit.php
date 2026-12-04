@@ -3,11 +3,11 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc(lang('Users.editTitle')) ?></h1>
-    <a href="/users/<?= (int) $user['id'] ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    <a href="/users/<?= esc($user['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
 </div>
 
 <div class="card" style="max-width: 720px;">
-    <form method="post" action="/users/<?= (int) $user['id'] ?>">
+    <form method="post" action="/users/<?= esc($user['uuid']) ?>">
         <?= csrf_field() ?>
 
         <div class="form-grid-2">
@@ -64,7 +64,7 @@
 
         <div style="display:flex;gap:var(--space-sm);margin-top:var(--space-lg);">
             <button type="submit" class="btn btn-primary"><?= esc(lang('App.save')) ?></button>
-            <a href="/users/<?= (int) $user['id'] ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
+            <a href="/users/<?= esc($user['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
         </div>
     </form>
 </div>

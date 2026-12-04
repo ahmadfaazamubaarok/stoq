@@ -3,11 +3,11 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc(lang('Catalog.productEditTitle')) ?></h1>
-    <a href="/products/<?= (int) $product['id'] ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    <a href="/products/<?= esc($product['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
 </div>
 
 <div class="card" style="max-width: 720px;">
-    <form method="post" action="/products/<?= (int) $product['id'] ?>">
+    <form method="post" action="/products/<?= esc($product['uuid']) ?>">
         <?= csrf_field() ?>
 
         <div class="form-grid-2">
@@ -81,6 +81,24 @@
             </div>
         </div>
 
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label class="form-label" for="purchase_price">Harga Beli (Rp)</label>
+                <input class="form-input" type="number" step="0.01" min="0" id="purchase_price" name="purchase_price" value="<?= esc((string) old('purchase_price', (string) ($product['purchase_price'] ?? '0'))) ?>">
+                <?php if (! empty($errors['purchase_price'])): ?>
+                    <div class="field-error"><?= esc($errors['purchase_price']) ?></div>
+                <?php endif; ?>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="selling_price">Harga Jual (Rp)</label>
+                <input class="form-input" type="number" step="0.01" min="0" id="selling_price" name="selling_price" value="<?= esc((string) old('selling_price', (string) ($product['selling_price'] ?? '0'))) ?>">
+                <?php if (! empty($errors['selling_price'])): ?>
+                    <div class="field-error"><?= esc($errors['selling_price']) ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+
         <div class="form-group">
             <label class="form-label" for="description">Deskripsi (opsional)</label>
             <textarea class="form-input" id="description" name="description" rows="3"><?= esc((string) old('description', (string) ($product['description'] ?? ''))) ?></textarea>
@@ -88,7 +106,7 @@
 
         <div style="display:flex;gap:var(--space-sm);">
             <button type="submit" class="btn btn-primary"><?= esc(lang('App.save')) ?></button>
-            <a href="/products/<?= (int) $product['id'] ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
+            <a href="/products/<?= esc($product['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
         </div>
     </form>
 </div>

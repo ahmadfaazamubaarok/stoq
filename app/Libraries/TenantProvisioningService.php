@@ -57,6 +57,7 @@ class TenantProvisioningService
         $db->transBegin();
         try {
             $db->table('tenants')->insert([
+                'uuid'           => Uuid::v4(),
                 'name'           => $name,
                 'subdomain'      => $subdomain,
                 'status'         => TenantStatus::ACTIVE,
@@ -71,6 +72,7 @@ class TenantProvisioningService
             $tenantId = (int) $db->insertID();
 
             $db->table('users')->insert([
+                'uuid'                 => Uuid::v4(),
                 'tenant_id'            => $tenantId,
                 'role'                 => UserRole::OWNER,
                 'name'                 => $ownerName,
@@ -87,6 +89,7 @@ class TenantProvisioningService
             $unitRows = [];
             foreach (self::DEFAULT_UNITS as $unit) {
                 $unitRows[] = [
+                    'uuid'          => Uuid::v4(),
                     'tenant_id'     => $tenantId,
                     'name'          => $unit['name'],
                     'allow_decimal' => $unit['allow_decimal'],

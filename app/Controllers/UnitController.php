@@ -38,9 +38,9 @@ class UnitController extends BaseController
         return redirect()->to('/units')->with('success', lang('Catalog.unitCreated'));
     }
 
-    public function edit(int $id): string
+    public function edit(string $uuid): string
     {
-        $unit = (new UnitModel())->find($id);
+        $unit = (new UnitModel())->findByUuid($uuid);
         if (! is_array($unit)) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.unitNotFound'));
         }
@@ -52,10 +52,15 @@ class UnitController extends BaseController
         ]);
     }
 
-    public function update(int $id): RedirectResponse
+    public function update(string $uuid): RedirectResponse
     {
+        $unit = (new UnitModel())->findByUuid($uuid);
+        if (! is_array($unit)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.unitNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new UnitService())->update($id, $this->request->getPost(), $actorId);
+        $result  = (new UnitService())->update((int) $unit['id'], $this->request->getPost(), $actorId);
 
         if (! $result['ok']) {
             if (($result['errors']['general'] ?? '') === lang('Catalog.unitNotFound')) {
@@ -71,10 +76,15 @@ class UnitController extends BaseController
         return redirect()->to('/units')->with('success', lang('Catalog.unitUpdated'));
     }
 
-    public function archive(int $id): RedirectResponse
+    public function archive(string $uuid): RedirectResponse
     {
+        $unit = (new UnitModel())->findByUuid($uuid);
+        if (! is_array($unit)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.unitNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new UnitService())->archive($id, $actorId);
+        $result  = (new UnitService())->archive((int) $unit['id'], $actorId);
 
         if (! $result['ok']) {
             if (($result['error'] ?? '') === lang('Catalog.unitNotFound')) {
@@ -87,10 +97,15 @@ class UnitController extends BaseController
         return redirect()->to('/units')->with('success', lang('Catalog.unitArchived'));
     }
 
-    public function restore(int $id): RedirectResponse
+    public function restore(string $uuid): RedirectResponse
     {
+        $unit = (new UnitModel())->findByUuid($uuid);
+        if (! is_array($unit)) {
+            throw PageNotFoundException::forPageNotFound(lang('Catalog.unitNotFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new UnitService())->restore($id, $actorId);
+        $result  = (new UnitService())->restore((int) $unit['id'], $actorId);
 
         if (! $result['ok']) {
             throw PageNotFoundException::forPageNotFound(lang('Catalog.unitNotFound'));

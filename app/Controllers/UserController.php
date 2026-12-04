@@ -16,16 +16,27 @@ class UserController extends BaseController
 
         $search = (string) ($this->request->getGet('q') ?? '');
         $status = (string) ($this->request->getGet('status') ?? '');
-        $result = (new TenantUserService())->listWarehouseAdmins($search, $status, 20);
+        $perPage = $this->resolvePerPage();
+        $result  = (new TenantUserService())->listWarehouseAdmins($search, $status, $perPage);
+
+        $warehouses = (new WarehouseModel())
+            ->where('archived_at IS NULL', null, false)
+            ->orderBy('name', 'ASC')
+            ->findAll();
 
         return view('users/index', [
             'title'            => lang('Users.title'),
             'users'            => $result['items'],
             'pager'            => $result['pager'],
-            'warehousesByUser' => $result['warehouses_by_user'],
-            'permsByUser'      => $result['perms_by_user'],
+            'perPage'          => $perPage,
+            'warehousesByUser'   => $result['warehouses_by_user'],
+            'warehouseIdsByUser' => $result['warehouse_ids_by_user'],
+            'permsByUser'        => $result['perms_by_user'],
+            'warehouses'       => $warehouses,
+            'permissionLabels' => PermissionService::labels(),
             'search'           => $search,
             'status'           => $status,
+            'errors'           => session()->getFlashdata('errors') ?? [],
         ]);
     }
 
@@ -60,15 +71,17 @@ class UserController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data admin gudang.');
         }
 
-        return redirect()->to('/users/' . $result['id'])
+        $created = (new TenantUserService())->findWarehouseAdmin((int) $result['id']);
+
+        return redirect()->to('/users/' . ($created['user']['uuid'] ?? ''))
             ->with('success', lang('Users.createdSuccess'));
     }
 
-    public function show(int $id): string
+    public function show(string $uuid): string
     {
         helper('format');
 
-        $detail = (new TenantUserService())->findWarehouseAdmin($id);
+        $detail = (new TenantUserService())->findWarehouseAdminByUuid($uuid);
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
         }
@@ -81,18 +94,26 @@ class UserController extends BaseController
                 ->findAll();
         }
 
+        $allWarehouses = (new WarehouseModel())
+            ->where('archived_at IS NULL', null, false)
+            ->where('is_active', 1)
+            ->orderBy('name', 'ASC')
+            ->findAll();
+
         return view('users/show', [
-            'title'            => $detail['user']['name'],
-            'user'             => $detail['user'],
-            'warehouses'       => $warehouses,
-            'permissions'      => $detail['permissions'],
-            'permissionLabels' => PermissionService::labels(),
+            'title'                => $detail['user']['name'],
+            'user'                 => $detail['user'],
+            'warehouses'           => $warehouses,
+            'allWarehouses'        => $allWarehouses,
+            'assignedWarehouseIds' => $detail['warehouse_ids'],
+            'permissions'          => $detail['permissions'],
+            'permissionLabels'     => PermissionService::labels(),
         ]);
     }
 
-    public function edit(int $id): string
+    public function edit(string $uuid): string
     {
-        $detail = (new TenantUserService())->findWarehouseAdmin($id);
+        $detail = (new TenantUserService())->findWarehouseAdminByUuid($uuid);
         if ($detail === null) {
             throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
         }
@@ -113,10 +134,15 @@ class UserController extends BaseController
         ]);
     }
 
-    public function update(int $id): RedirectResponse
+    public function update(string $uuid): RedirectResponse
     {
+        $detail = (new TenantUserService())->findWarehouseAdminByUuid($uuid);
+        if ($detail === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new TenantUserService())->updateWarehouseAdmin($id, $this->request->getPost(), $actorId);
+        $result  = (new TenantUserService())->updateWarehouseAdmin((int) $detail['user']['id'], $this->request->getPost(), $actorId);
 
         if (! $result['ok']) {
             if (($result['errors']['general'] ?? '') === lang('Users.notFound')) {
@@ -129,33 +155,43 @@ class UserController extends BaseController
                 ->with('error', $result['errors']['general'] ?? 'Periksa kembali data admin gudang.');
         }
 
-        return redirect()->to('/users/' . $id)
+        return redirect()->to('/users/' . $uuid)
             ->with('success', lang('Users.updatedSuccess'));
     }
 
-    public function updateStatus(int $id): RedirectResponse
+    public function updateStatus(string $uuid): RedirectResponse
     {
+        $detail = (new TenantUserService())->findWarehouseAdminByUuid($uuid);
+        if ($detail === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
         $active  = (string) $this->request->getPost('is_active') === '1';
-        $result  = (new TenantUserService())->setActive($id, $active, $actorId);
+        $result  = (new TenantUserService())->setActive((int) $detail['user']['id'], $active, $actorId);
 
         if (! $result['ok']) {
             throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
         }
 
-        return redirect()->to('/users/' . $id)->with('success', lang('Users.statusUpdated'));
+        return redirect()->to('/users/' . $uuid)->with('success', lang('Users.statusUpdated'));
     }
 
-    public function resetPassword(int $id): RedirectResponse
+    public function resetPassword(string $uuid): RedirectResponse
     {
+        $detail = (new TenantUserService())->findWarehouseAdminByUuid($uuid);
+        if ($detail === null) {
+            throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
+        }
+
         $actorId = (int) session()->get('auth_user_id');
-        $result  = (new TenantUserService())->resetPassword($id, $actorId);
+        $result  = (new TenantUserService())->resetPassword((int) $detail['user']['id'], $actorId);
 
         if (! $result['ok']) {
             throw PageNotFoundException::forPageNotFound(lang('Users.notFound'));
         }
 
-        return redirect()->to('/users/' . $id)
+        return redirect()->to('/users/' . $uuid)
             ->with('temp_password', $result['temporary_password'])
             ->with('success', lang('Users.passwordReset'));
     }

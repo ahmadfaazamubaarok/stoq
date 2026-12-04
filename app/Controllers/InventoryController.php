@@ -13,9 +13,11 @@ class InventoryController extends BaseController
     {
         helper('format');
 
-        $userId = (int) session()->get('auth_user_id');
-        $search = (string) ($this->request->getGet('q') ?? '');
-        $data   = (new InventoryService())->getMatrix($userId, $search);
+        $userId  = (int) session()->get('auth_user_id');
+        $search  = (string) ($this->request->getGet('q') ?? '');
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage = $this->resolvePerPage();
+        $data    = (new InventoryService())->getMatrix($userId, $search, null, $page, $perPage);
 
         return view('inventory/index', [
             'title'      => 'Inventori Stok',
@@ -23,19 +25,29 @@ class InventoryController extends BaseController
             'products'   => $data['products'],
             'matrix'     => $data['matrix'],
             'totals'     => $data['totals'],
+            'total'      => $data['total'],
+            'page'       => $data['page'],
+            'perPage'    => $data['per_page'],
             'search'     => $search,
         ]);
     }
 
-    public function warehouse(int $warehouseId): string
+    public function warehouse(string $uuid): string
     {
         helper('format');
 
-        $userId = (int) session()->get('auth_user_id');
-        $search = (string) ($this->request->getGet('q') ?? '');
-        $status = (string) ($this->request->getGet('status') ?? '');
+        $wh = (new \App\Models\WarehouseModel())->findByUuid($uuid);
+        if ($wh === null) {
+            throw PageNotFoundException::forPageNotFound('Gudang tidak ditemukan.');
+        }
 
-        $data = (new InventoryService())->getWarehouseStock($userId, $warehouseId, $search, $status);
+        $userId  = (int) session()->get('auth_user_id');
+        $search  = (string) ($this->request->getGet('q') ?? '');
+        $status  = (string) ($this->request->getGet('status') ?? '');
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $perPage = $this->resolvePerPage();
+
+        $data = (new InventoryService())->getWarehouseStock($userId, (int) $wh['id'], $search, $status, null, $page, $perPage);
         if ($data === null) {
             throw PageNotFoundException::forPageNotFound('Gudang tidak ditemukan.');
         }
@@ -44,6 +56,9 @@ class InventoryController extends BaseController
             'title'     => 'Stok Gudang — ' . $data['warehouse']['name'],
             'warehouse' => $data['warehouse'],
             'items'     => $data['items'],
+            'total'     => $data['total'],
+            'page'      => $data['page'],
+            'perPage'   => $data['per_page'],
             'search'    => $search,
             'status'    => $status,
             'isOwner'   => session()->get('auth_role') === UserRole::OWNER,
@@ -62,7 +77,9 @@ class InventoryController extends BaseController
             return redirect()->back()->with('error', $result['error'] ?? 'Gagal memperbarui minimum stok.');
         }
 
-        return redirect()->to('/inventory/warehouse/' . $warehouseId)
+        $wh = (new \App\Models\WarehouseModel())->find($warehouseId);
+
+        return redirect()->to('/inventory/warehouse/' . ($wh['uuid'] ?? ''))
             ->with('success', 'Minimum stok berhasil diperbarui.');
     }
 }

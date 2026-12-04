@@ -68,7 +68,7 @@ $reasons = \App\Enums\AdjustmentReason::labels();
             <div class="dl-row">
                 <span class="dl-label">Dibatalkan oleh</span>
                 <span class="dl-value">
-                    <a href="/transactions/<?= (int) $reversedBy['id'] ?>" class="mono"><?= esc($reversedBy['transaction_no']) ?></a>
+                    <a href="/transactions/<?= esc($reversedBy['uuid']) ?>" class="mono"><?= esc($reversedBy['transaction_no']) ?></a>
                 </span>
             </div>
         <?php endif; ?>
@@ -76,7 +76,7 @@ $reasons = \App\Enums\AdjustmentReason::labels();
             <div class="dl-row">
                 <span class="dl-label">Membatalkan</span>
                 <span class="dl-value">
-                    <a href="/transactions/<?= (int) $reverses['id'] ?>" class="mono"><?= esc($reverses['transaction_no']) ?></a>
+                    <a href="/transactions/<?= esc($reverses['uuid']) ?>" class="mono"><?= esc($reverses['transaction_no']) ?></a>
                 </span>
             </div>
         <?php endif; ?>
@@ -88,14 +88,7 @@ $reasons = \App\Enums\AdjustmentReason::labels();
             <p style="margin:0 0 var(--space-md);font-size:14px;color:var(--color-ink-muted);">
                 Transaksi yang sudah diposting tidak dapat diubah atau dihapus. Reversal akan membuat transaksi penyeimbang baru.
             </p>
-            <form method="post" action="/transactions/<?= (int) $tx['id'] ?>/reverse" onsubmit="return confirm('Yakin ingin membatalkan transaksi ini dengan reversal?');">
-                <?= csrf_field() ?>
-                <div class="form-group">
-                    <label class="form-label" for="notes">Alasan Reversal (wajib)</label>
-                    <input class="form-input" type="text" id="notes" name="notes" placeholder="mis. Salah input kuantitas" required>
-                </div>
-                <button type="submit" class="btn btn-danger">Batalkan Transaksi (Reversal)</button>
-            </form>
+            <button type="button" class="btn btn-danger" data-modal-open="modalReverseTx">Batalkan Transaksi (Reversal)</button>
         </div>
     <?php endif; ?>
 </div>
@@ -135,4 +128,31 @@ $reasons = \App\Enums\AdjustmentReason::labels();
         </tbody>
     </table>
 </div>
+<?php if ($isOwner && $tx['status'] === 'posted' && $tx['type'] !== 'reversal'): ?>
+<div class="stoq-modal-backdrop" id="modalReverseTx" role="dialog" aria-modal="true" aria-labelledby="modalReverseTxTitle">
+    <div class="stoq-modal">
+        <div class="stoq-modal-handle"></div>
+        <div class="stoq-modal-header">
+            <h2 class="stoq-modal-title" id="modalReverseTxTitle">Pembatalan Transaksi (Reversal)</h2>
+            <button type="button" class="stoq-modal-close" data-modal-close aria-label="Tutup">&times;</button>
+        </div>
+        <form method="post" action="/transactions/<?= esc($tx['uuid']) ?>/reverse">
+            <?= csrf_field() ?>
+            <div class="stoq-modal-body">
+                <p style="margin:0 0 var(--space-md);font-size:14px;color:var(--color-ink-muted);">
+                    Transaksi <strong class="mono"><?= esc($tx['transaction_no']) ?></strong> akan dibatalkan dengan membuat transaksi penyeimbang baru. Tindakan ini tidak dapat dibatalkan.
+                </p>
+                <div class="form-group">
+                    <label class="form-label" for="reverse_notes">Alasan Reversal (wajib)</label>
+                    <input class="form-input" type="text" id="reverse_notes" name="notes" placeholder="mis. Salah input kuantitas" required>
+                </div>
+            </div>
+            <div class="stoq-modal-footer">
+                <button type="button" class="btn btn-outline" data-modal-close>Batal</button>
+                <button type="submit" class="btn btn-danger">Ya, Batalkan Transaksi</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 <?= $this->endSection() ?>

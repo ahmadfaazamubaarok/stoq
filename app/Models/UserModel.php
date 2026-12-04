@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Libraries\TenantContext;
+use App\Libraries\Uuid;
 use CodeIgniter\Model;
 
 class UserModel extends Model
@@ -16,17 +17,29 @@ class UserModel extends Model
     protected $createdField     = 'created_at';
     protected $updatedField     = 'updated_at';
     protected $dateFormat       = 'datetime';
+    protected $beforeInsert     = ['injectUuid'];
 
     protected $allowedFields = [
+        'uuid',
         'role',
         'name',
         'email',
         'password_hash',
         'must_change_password',
+        'session_version',
         'is_active',
         'last_login_at',
         'created_by',
     ];
+
+    protected function injectUuid(array $data): array
+    {
+        if (isset($data['data']) && is_array($data['data']) && empty($data['data']['uuid'])) {
+            $data['data']['uuid'] = Uuid::v4();
+        }
+
+        return $data;
+    }
 
     public function findSuperAdminByEmail(string $email): ?array
     {

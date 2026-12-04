@@ -3,11 +3,11 @@
 <?= $this->section('content') ?>
 <div class="page-header">
     <h1 class="page-title"><?= esc(lang('Tenant.editTitle')) ?></h1>
-    <a href="/admin/tenants/<?= (int) $tenant['id'] ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
+    <a href="/admin/tenants/<?= esc($tenant['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.back')) ?></a>
 </div>
 
 <div class="card" style="max-width: 720px;">
-    <form method="post" action="/admin/tenants/<?= (int) $tenant['id'] ?>">
+    <form method="post" action="/admin/tenants/<?= esc($tenant['uuid']) ?>">
         <?= csrf_field() ?>
 
         <div class="form-grid-2">
@@ -20,9 +20,12 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label"><?= esc(lang('Tenant.subdomain')) ?></label>
-                <input class="form-input mono" type="text" value="<?= esc($tenant['subdomain'] . '.' . $baseDomain) ?>" disabled>
-                <div class="form-hint">Subdomain tidak dapat diubah setelah dibuat.</div>
+                <label class="form-label" for="subdomain"><?= esc(lang('Tenant.subdomain')) ?></label>
+                <input class="form-input mono" type="text" id="subdomain" name="subdomain" value="<?= esc((string) old('subdomain', $tenant['subdomain'])) ?>" placeholder="contoh: budi-jaya" required>
+                <div class="form-hint">Akan diakses via <span class="mono">&lt;subdomain&gt;.<?= esc($baseDomain) ?></span></div>
+                <?php if (! empty($errors['subdomain'])): ?>
+                    <div class="field-error"><?= esc($errors['subdomain']) ?></div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -76,9 +79,40 @@
             </div>
         </div>
 
+        <hr style="border:none;border-top:1px solid var(--color-hairline-cloud);margin:var(--space-xl) 0;">
+
+        <h2 style="margin:0 0 var(--space-lg);font-size:18px;font-weight:600;"><?= esc(lang('Tenant.ownerSection')) ?></h2>
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label class="form-label" for="owner_name"><?= esc(lang('Tenant.ownerName')) ?></label>
+                <input class="form-input" type="text" id="owner_name" name="owner_name" value="<?= esc((string) old('owner_name', $owner['name'] ?? '')) ?>" required>
+                <?php if (! empty($errors['owner_name'])): ?>
+                    <div class="field-error"><?= esc($errors['owner_name']) ?></div>
+                <?php endif; ?>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="owner_email"><?= esc(lang('Tenant.ownerEmail')) ?></label>
+                <input class="form-input" type="email" id="owner_email" name="owner_email" value="<?= esc((string) old('owner_email', $owner['email'] ?? '')) ?>" required>
+                <?php if (! empty($errors['owner_email'])): ?>
+                    <div class="field-error"><?= esc($errors['owner_email']) ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="form-group" style="max-width:360px;">
+            <label class="form-label" for="owner_password">Password Baru Owner (opsional)</label>
+            <input class="form-input" type="password" id="owner_password" name="owner_password" minlength="8" placeholder="Kosongkan jika tidak ingin mengubah password">
+            <div class="form-hint">Minimal 8 karakter jika diisi.</div>
+            <?php if (! empty($errors['owner_password'])): ?>
+                <div class="field-error"><?= esc($errors['owner_password']) ?></div>
+            <?php endif; ?>
+        </div>
+
         <div style="display:flex;gap:var(--space-sm);margin-top:var(--space-xl);">
             <button type="submit" class="btn btn-primary"><?= esc(lang('App.save')) ?></button>
-            <a href="/admin/tenants/<?= (int) $tenant['id'] ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
+            <a href="/admin/tenants/<?= esc($tenant['uuid']) ?>" class="btn btn-outline"><?= esc(lang('App.cancel')) ?></a>
         </div>
     </form>
 </div>

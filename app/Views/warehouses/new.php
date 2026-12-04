@@ -13,7 +13,7 @@
         <div class="form-grid-2">
             <div class="form-group">
                 <label class="form-label" for="code">Kode Gudang</label>
-                <input class="form-input mono" type="text" id="code" name="code" value="<?= esc((string) old('code')) ?>" placeholder="GDG-01" required>
+                <input class="form-input mono" type="text" id="code" name="code" value="<?= esc((string) old('code', $defaultCode ?? '')) ?>" placeholder="GDG-01" required>
                 <?php if (! empty($errors['code'])): ?>
                     <div class="field-error"><?= esc($errors['code']) ?></div>
                 <?php endif; ?>

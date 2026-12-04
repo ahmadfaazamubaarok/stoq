@@ -3,6 +3,7 @@
 namespace App\Database\Seeds;
 
 use App\Enums\UserRole;
+use App\Libraries\Uuid;
 use CodeIgniter\Database\Seeder;
 use RuntimeException;
 
@@ -32,6 +33,7 @@ class SuperAdminSeeder extends Seeder
         }
 
         $this->db->table('users')->insert([
+            'uuid'                 => Uuid::v4(),
             'tenant_id'            => null,
             'role'                 => UserRole::SUPER_ADMIN,
             'name'                 => $name !== '' ? $name : 'Super Admin',
