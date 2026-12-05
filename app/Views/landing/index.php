@@ -124,7 +124,7 @@
                     </div>
 
                     <div class="browser-urlbar">
-                        <span class="url-proto">https://</span><span class="url-highlight">bisniskamu<img class="browser-cursor" src="/assets/img/landing/cursor.svg" alt="" aria-hidden="true"></span><span class="url-rest">.<?= esc($baseDomain) ?></span>
+                        <span class="url-proto">https://</span><span class="url-highlight"><span class="url-word" id="urlWord">bisniskamu</span><img class="browser-cursor" id="urlCursor" src="/assets/img/landing/cursor.svg" alt="" aria-hidden="true"></span><span class="url-rest">.<?= esc($baseDomain) ?></span>
                     </div>
                 </div>
             </div>
@@ -356,14 +356,6 @@
                     <li><a href="#blog">Ledger &amp; Audit</a></li>
                 </ul>
             </div>
-
-            <div>
-                <h3 class="footer-heading">Akses Platform</h3>
-                <ul class="footer-links">
-                    <li><a href="<?= esc($platformLoginUrl) ?>">Login Super Admin</a></li>
-                    <li><span class="footer-mono"><?= esc('app.' . $baseDomain . $portPart) ?></span></li>
-                </ul>
-            </div>
         </div>
 
         <div class="footer-bottom">
@@ -386,6 +378,8 @@
         <div class="blog-modal-body" id="blogModalBody"></div>
     </div>
 </div>
+
+<img class="subdomain-cursor" id="subdomainCursor" src="/assets/img/landing/cursor.svg" alt="" aria-hidden="true" width="124" height="162">
 
 <script>
 (function () {
@@ -523,6 +517,190 @@
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     update();
+})();
+</script>
+
+<script>
+(function () {
+    var section = document.getElementById('subdomain');
+    if (!section) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    var word    = document.getElementById('urlWord');
+    var inline  = document.getElementById('urlCursor');
+    var overlay = document.getElementById('subdomainCursor');
+    if (!word || !inline || !overlay) return;
+
+    var names = ['bisniskamu', 'warungmakmur', 'tokobangunan', 'apoteksehat', 'gudangberkah'];
+    var nameIndex = 0;
+    var charCount = names[0].length;
+    var deleting = true;
+    var typing = false;
+    var typingTimer = null;
+
+    var active = false;
+    var pos = 0;
+    var raf = null;
+    var ticking = false;
+    var lastWidth = -1;
+
+    function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function cursorTip() {
+        var r = inline.getBoundingClientRect();
+        return { x: r.left, y: r.top, w: r.width };
+    }
+
+    function pointOnRoute(t, tip) {
+        var W = window.innerWidth;
+        var H = window.innerHeight;
+        var end = { x: tip.x, y: tip.y };
+        var s = Math.min(2, Math.floor(t * 3));
+        var u = t * 3 - s;
+        var a, b, c, d;
+
+        if (s === 0) {
+            a = { x: -90, y: H * 0.42 };
+            b = { x: W * 0.01, y: H * 0.12 };
+            c = { x: W * 0.20, y: -110 };
+            d = { x: W * 0.50, y: -110 };
+        } else if (s === 1) {
+            a = { x: W * 0.50, y: -110 };
+            b = { x: W * 0.80, y: -110 };
+            c = { x: W + 110, y: H * 0.14 };
+            d = { x: W * 0.94, y: H * 0.56 };
+        } else {
+            a = { x: W * 0.94, y: H * 0.56 };
+            b = { x: W * 0.90, y: H * 0.98 };
+            c = { x: W * 0.62, y: H * 1.04 };
+            d = end;
+        }
+
+        var m = 1 - u;
+        return {
+            x: m * m * m * a.x + 3 * m * m * u * b.x + 3 * m * u * u * c.x + u * u * u * d.x,
+            y: m * m * m * a.y + 3 * m * m * u * b.y + 3 * m * u * u * c.y + u * u * u * d.y
+        };
+    }
+
+    function render() {
+        var tip = cursorTip();
+        var w = Math.max(tip.w, 18);
+        if (tip.w > 0 && Math.abs(w - lastWidth) > 0.1) {
+            overlay.style.width = w + 'px';
+            lastWidth = w;
+        }
+        var p = pointOnRoute(pos, tip);
+        overlay.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
+    }
+
+    function startTyping() {
+        if (typing) return;
+        typing = true;
+        typingTimer = setTimeout(typeTick, 1600);
+    }
+
+    function schedule(ms) {
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(typeTick, ms);
+    }
+
+    function typeTick() {
+        var name = names[nameIndex];
+
+        if (deleting) {
+            charCount = Math.max(0, charCount - 1);
+            word.textContent = name.slice(0, charCount);
+            if (charCount === 0) {
+                deleting = false;
+                nameIndex = (nameIndex + 1) % names.length;
+                schedule(560);
+            } else {
+                schedule(45);
+            }
+        } else {
+            charCount += 1;
+            word.textContent = names[nameIndex].slice(0, charCount);
+            if (charCount >= names[nameIndex].length) {
+                deleting = true;
+                schedule(2200);
+            } else {
+                schedule(95);
+            }
+        }
+    }
+
+    function land() {
+        overlay.classList.remove('is-visible');
+        inline.style.opacity = '1';
+        startTyping();
+    }
+
+    function conceal() {
+        overlay.classList.remove('is-visible');
+    }
+
+    function flyTo(target) {
+        if (raf) {
+            cancelAnimationFrame(raf);
+            raf = null;
+        }
+
+        var from = pos;
+        if (from === target) {
+            if (target === 1) land();
+            else conceal();
+            return;
+        }
+
+        overlay.classList.add('is-visible');
+        inline.style.opacity = '0';
+
+        var duration = Math.abs(target - from) * (target === 1 ? 2100 : 1500) + 300;
+        var started = performance.now();
+
+        function step(now) {
+            var p = Math.min(1, (now - started) / duration);
+            pos = from + (target - from) * easeInOutCubic(p);
+            render();
+
+            if (p < 1) {
+                raf = requestAnimationFrame(step);
+            } else {
+                raf = null;
+                pos = target;
+                if (target === 1) land();
+                else conceal();
+            }
+        }
+
+        raf = requestAnimationFrame(step);
+    }
+
+    function evaluate() {
+        ticking = false;
+        var r = inline.getBoundingClientRect();
+        var vh = window.innerHeight;
+        var next = r.top < vh && r.bottom > 0;
+
+        if (next === active) return;
+        active = next;
+        flyTo(active ? 1 : 0);
+    }
+
+    function onScroll() {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(evaluate);
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('load', function () {
+        requestAnimationFrame(evaluate);
+    });
 })();
 </script>
 

@@ -420,6 +420,26 @@ body.landing-light {
   transform: translate(-0.12em, 0.38em);
 }
 
+.subdomain-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  width: clamp(22px, 2.2vw, 34px);
+  height: auto;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  filter: drop-shadow(0 8px 14px rgba(11, 16, 32, 0.2));
+}
+
+.subdomain-cursor.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
 /* ---------- Fitur (scroll-pinned) ---------- */
 
 .section-features {
