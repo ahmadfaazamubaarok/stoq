@@ -95,16 +95,22 @@ body.landing-light {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 2px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 3px;
   background-color: var(--lime-deep);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 160ms ease;
+  transition: transform 200ms ease;
 }
 
-.site-nav-links a:hover::after {
+.site-nav-links a:hover::after,
+.site-nav-links a.is-active::after {
   transform: scaleX(1);
+}
+
+.site-nav-links a.is-active {
+  color: var(--ink-heading);
+  font-weight: 600;
 }
 
 .nav-cta {
@@ -253,8 +259,10 @@ body.landing-light {
 .biz-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(20px, 2vw, 34px);
+  gap: clamp(12px, 1.4vw, 24px);
+  width: min(1400px, 100vw - 48px);
   margin-top: clamp(44px, 5.5vw, 82px);
+  margin-left: calc((100% - min(1400px, 100vw - 48px)) / 2);
 }
 
 .biz-card {
@@ -262,8 +270,8 @@ body.landing-light {
 }
 
 .biz-folder {
-  aspect-ratio: 389 / 335;
-  padding: 40% 9% 0;
+  aspect-ratio: 438.919 / 385;
+  padding: 34.6% 14.1% 0;
   background-repeat: no-repeat;
   background-size: 100% 100%;
 }
@@ -307,7 +315,7 @@ body.landing-light {
 .biz-desc {
   margin: 22px 0 0;
   margin-top: 7cqw;
-  padding: 0 3%;
+  padding: 0 8.2%;
   font-size: 16px;
   font-size: 6cqw;
   font-style: italic;

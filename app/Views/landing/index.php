@@ -704,5 +704,60 @@
 })();
 </script>
 
+<script>
+(function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.site-nav-links a'));
+    if (!links.length) return;
+
+    var ids = links.map(function (a) {
+        return (a.getAttribute('href') || '').replace('#', '');
+    }).filter(function (id) {
+        return id && document.getElementById(id);
+    });
+    if (!ids.length) return;
+
+    var current = null;
+    var ticking = false;
+
+    function update() {
+        ticking = false;
+        var line = window.innerHeight * 0.4;
+        var activeId = ids[0];
+
+        for (var i = 0; i < ids.length; i++) {
+            var top = document.getElementById(ids[i]).getBoundingClientRect().top;
+            if (top <= line) activeId = ids[i];
+        }
+
+        if (window.innerHeight + window.pageYOffset >= document.documentElement.scrollHeight - 2) {
+            activeId = ids[ids.length - 1];
+        }
+
+        if (activeId === current) return;
+        current = activeId;
+
+        links.forEach(function (a) {
+            var on = (a.getAttribute('href') || '').replace('#', '') === activeId;
+            a.classList.toggle('is-active', on);
+            if (on) {
+                a.setAttribute('aria-current', 'true');
+            } else {
+                a.removeAttribute('aria-current');
+            }
+        });
+    }
+
+    function onScroll() {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(update);
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+})();
+</script>
+
 </body>
 </html>
