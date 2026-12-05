@@ -1,6 +1,6 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-05 | Commit: `d467d11` (initial MVP) + commit besar 2026-12-05 (118 file: UI redesign, PWA, login terpusat, Google OAuth, impersonate, UUID, audit keamanan)
+> Last updated: 2026-12-05 | Commit: `5f290ba` + landing page baru dari desain FigCraft `desain-stoq.figcraft`
 
 ## Ringkasan
 STOQ adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
@@ -10,8 +10,8 @@ STOQ adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgnite
 ## Tech stack
 - Bahasa/Framework: PHP 8.3.37 (Apache), CodeIgniter v4.7.6 (`codeigniter4/appstarter`)
 - Database: MySQL 8.4 (InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`); produksi Hostinger memakai MySQL/MariaDB versi shared hosting
-- Frontend: HTML/CSS/JS standar CI4 views + 1 file CSS besar (`public/assets/css/stoq.css`), `landing.css`, dan JS eksternal `public/assets/js/stoq.js` (diekstrak dari inline `layouts/app.php`)
-- Font: `--font-display` Space Grotesk, `--font-ui` Rubik, `--font-code` Ubuntu Mono/Monaco (dimuat dari CDN, juga terpasang di sistem & FigCraft)
+- Frontend: HTML/CSS/JS standar CI4 views + 1 file CSS besar (`public/assets/css/stoq.css`), `landing.css`, dan JS eksternal `public/assets/js/stoq.js` (diekstrak dari inline `layouts/app.php`); landing memakai aset hasil ekspor FigCraft di `public/assets/img/landing/` (`<picture>` WebP + fallback PNG)
+- Font: `--font-display` Space Grotesk, `--font-ui` Rubik, `--font-code` Ubuntu Mono/Monaco (dimuat dari CDN, juga terpasang di sistem & FigCraft); landing memakai Montserrat (heading) + Inter (body) dari Google Fonts
 - PDF: `dompdf/dompdf` ^3.1 untuk ekspor Kartu Stok A4 landscape
 - Environment/Container: Docker Desktop (`compose.yaml` + `Dockerfile`, nama stack `stoq`)
 - Testing: PHPUnit 10.5.67 (`vendor/bin/phpunit`)
@@ -46,7 +46,7 @@ docker compose exec app php vendor/bin/phpunit
 - `app/` - Kode aplikasi CodeIgniter 4 (Controllers, Models, Filters, Libraries/Services, Views, Config, Language, Database/Migrations)
 - `app/Database/Seeds/` - `SuperAdminSeeder`, `DemoSeeder` (dev-only), `KopiBongkarDummySeeder`
 - `app/Database/bisa_arman_dummy.sql` - dump SQL siap import data dummy PT Bisa (owner Arman, 5 gudang, 1.100 transaksi)
-- `public/` - Document root web server (`index.php`, `.htaccess`), aset (`assets/css/stoq.css`, `assets/css/landing.css`, `assets/js/stoq.js`, `assets/icons/`), PWA (`manifest.webmanifest`, `sw.js`, `offline.html`, `favicon.ico`)
+- `public/` - Document root web server (`index.php`, `.htaccess`), aset (`assets/css/stoq.css`, `assets/css/landing.css`, `assets/js/stoq.js`, `assets/icons/`, `assets/img/landing/` hasil ekspor FigCraft), PWA (`manifest.webmanifest`, `sw.js`, `offline.html`, `favicon.ico`)
 - `writable/` - Cache, logs, session, uploads (permissions writable dari container & host)
 - `tests/` - PHPUnit tests (10 file di `tests/feature/`)
 - `compose.yaml` & `Dockerfile` - Definisi Docker stack `stoq` (`stoq-app` + `stoq-db`)
@@ -100,6 +100,7 @@ docker compose exec app php vendor/bin/phpunit
 - [2026-12-04] Tidak ada hard delete demi integritas ledger stok, audit log, dan Kartu Stok.
 - [2026-12-04] Tema UI mendukung mode gelap/terang via `data-theme` di `<html>` + `localStorage` (`stoq_theme`), bukan dua stylesheet terpisah.
 - [2026-12-04] Audit keamanan/efisiensi: semua temuan diperbaiki **kecuali** kebijakan panjang/kompleksitas password (user menilai aturan min. 8 karakter sudah cukup).
+- [2026-12-05] Landing page di-redesign mengikuti file FigCraft `desain-stoq.figcraft` (frame `MacBook Pro 16"`, id 167). Aset wajib berasal dari elemen file itu dan diekspor ke `public/assets/img/landing/`; hero disusun dari 3 gambar ponsel + ellipse terpisah (bukan tangkapan gabungan) agar latar transparan. Desain FigCraft berhenti di bagian paket, sehingga showcase perangkat memakai aset dari frame lalu blog + CTA + footer dilanjutkan di kode dengan bahasa visual yang sama.
 
 ## Sedang dikerjakan
 - [x] Seluruh fase MVP (Fase 0 – Fase 7) selesai.
@@ -118,6 +119,7 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-05 - **Landing page baru dari desain FigCraft** (`app/Views/landing/index.php`, `public/assets/css/landing.css`, `public/assets/img/landing/`): nav → hero (3 ponsel + ellipse lime, heading Montserrat, highlight lime) → 4 kartu folder jenis usaha → subdomain browser mockup (swoosh, URL `bisniskamu.<baseDomain>`, kursor) → Dashboard Overview (fan 4 ponsel) → paket Trial/Standard (SVG folder card) → showcase ponsel+laptop yang bleed ke kanan → blog 3 artikel + modal → CTA → footer. Aset diekspor dari `desain-stoq.figcraft` frame 167; gambar besar disajikan WebP via `<picture>` (PNG fallback). Diverifikasi Chrome headless pada 1440/1024/820/390 px: tanpa horizontal scroll, semua aset ter-link.
 - 2026-12-05 - **Commit + push ke `origin/main`**: 118 file (UI redesign kartu folder & dark mode, PWA + ikon STOQ, login terpusat + Google OAuth, impersonate tenant, UUID identifier, semua migrasi 000014–000018, audit keamanan/performansi, dokumentasi `.agents/context/*`). Diverifikasi sebelum commit: tidak ada secret (`.env`, `vendor/`, `writable/`, `build/` ter-ignore), tidak ada password/token nyata di `catatan.txt`, `phpunit` di container `stoq-app` → **34 tests, 255 assertions OK**. `catatan.txt` ikut di-commit (log mentah, atas permintaan alur kerja).
 - 2026-12-04 - **Produksi pulih & terverifikasi.** Akar tunggal: `.env` produksi memakai `database.default.hostname = db`. Setelah diganti `localhost` + kredensial hPanel: `bakekok.web.id` 200, `app.bakekok.web.id/login` 200, `bisa.bakekok.web.id/login` 200 (sebelumnya 500), `POST /login` dengan CSRF valid tidak lagi 500, `/auth/google` 302 ke Google. Dua diagnosis salah dicatat sebagai pelajaran (lihat `CATATAN.md` §6): (a) menuduh `ext-curl` padahal ada; (b) menganggap 303 dari CSRF filter sebagai bukti DB sehat.
 - 2026-12-04 - **Koreksi diagnosis:** Whoops pada login Google **bukan** karena `ext-curl` (ekstensi tersedia di produksi). Penyebab sebenarnya `DatabaseException: getaddrinfo for db failed` — `.env` produksi masih `database.default.hostname = db`. `GoogleOAuthService` tetap diperbaiki (semua HTTP call dalam `try` + fallback `streamRequest()`) sebagai lapisan defensif, ditambah 2 regression test. Suite: **34 tests, 255 assertions — OK**.
