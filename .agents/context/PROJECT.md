@@ -1,6 +1,6 @@
 # PROJECT CONTEXT
 
-> Last updated: 2026-12-05 | Commit: `5f290ba` + landing page baru dari desain FigCraft `desain-stoq.figcraft`
+> Last updated: 2026-12-05 | Commit: `5f290ba` + landing page baru dari desain FigCraft `desain-stoq.figcraft` (termasuk section fitur scroll-pinned)
 
 ## Ringkasan
 STOQ adalah SaaS manajemen gudang dan inventori multi-tenant berbasis CodeIgniter 4 dan MySQL (InnoDB). Setiap pemilik usaha adalah satu tenant yang terisolasi pada tingkat baris (`tenant_id`) dan diakses lewat subdomain masing-masing.
@@ -101,6 +101,7 @@ docker compose exec app php vendor/bin/phpunit
 - [2026-12-04] Tema UI mendukung mode gelap/terang via `data-theme` di `<html>` + `localStorage` (`stoq_theme`), bukan dua stylesheet terpisah.
 - [2026-12-04] Audit keamanan/efisiensi: semua temuan diperbaiki **kecuali** kebijakan panjang/kompleksitas password (user menilai aturan min. 8 karakter sudah cukup).
 - [2026-12-05] Landing page di-redesign mengikuti file FigCraft `desain-stoq.figcraft` (frame `MacBook Pro 16"`, id 167). Aset wajib berasal dari elemen file itu dan diekspor ke `public/assets/img/landing/`; hero disusun dari 3 gambar ponsel + ellipse terpisah (bukan tangkapan gabungan) agar latar transparan. Desain FigCraft berhenti di bagian paket, sehingga showcase perangkat memakai aset dari frame lalu blog + CTA + footer dilanjutkan di kode dengan bahasa visual yang sama.
+- [2026-12-05] Section "Dashboard Overview" diubah menjadi **section fitur scroll-pinned** berisi 4 langkah (Dashboard Overview → Inventori Stok → Transaksi Stok → Admin Gudang). Layar berhenti selama 3 tinggi viewport; teks berganti, indikator pill aktif berpindah, dan 4 gambar ponsel ditumpuk bergiliran (yang aktif ke depan, ponsel sebelumnya ke belakang). Tautan nav `#fitur` mengarah ke sini; tiap indikator dapat diklik untuk melompat ke langkahnya.
 
 ## Sedang dikerjakan
 - [x] Seluruh fase MVP (Fase 0 – Fase 7) selesai.
@@ -119,6 +120,7 @@ docker compose exec app php vendor/bin/phpunit
 - Bagian 19 `PRD.md` masih menyisakan konfirmasi: nama plan/batas default (`trial`, `standard`) untuk komersial.
 
 ## Changelog
+- 2026-12-05 - **Section fitur scroll-pinned** (`app/Views/landing/index.php`, `public/assets/css/landing.css`, `public/assets/img/landing/feature-*.{png,webp,svg}`): section `#fitur` menggantikan Dashboard Overview statis. Empat gambar ponsel dipisah (`feature-dashboard`, `feature-inventori`, `feature-transaksi`, `feature-admin`) dan ditumpuk ala fan di atas blob lime dari FigCraft. Selama scroll, sticky viewport berganti teks + indikator + urutan ponsel setiap 25% progres (3 layar scroll); indikator pill bisa diklik. Nav ditambah tautan "Fitur" (`#fitur`) dan tautan footer Dashboard diarahkan ke section ini. `dashboard-fan.png/webp` yang tidak lagi terpakai dihapus. Diverifikasi via Chrome CDP pada 1440/1024/390 px: urutan teks/rank/indikator benar di tiap tahap, klik indikator melompat tepat, tanpa horizontal scroll.
 - 2026-12-05 - **Landing page baru dari desain FigCraft** (`app/Views/landing/index.php`, `public/assets/css/landing.css`, `public/assets/img/landing/`): nav → hero (3 ponsel + ellipse lime, heading Montserrat, highlight lime) → 4 kartu folder jenis usaha → subdomain browser mockup (swoosh, URL `bisniskamu.<baseDomain>`, kursor) → Dashboard Overview (fan 4 ponsel) → paket Trial/Standard (SVG folder card) → showcase ponsel+laptop yang bleed ke kanan → blog 3 artikel + modal → CTA → footer. Aset diekspor dari `desain-stoq.figcraft` frame 167; gambar besar disajikan WebP via `<picture>` (PNG fallback). Diverifikasi Chrome headless pada 1440/1024/820/390 px: tanpa horizontal scroll, semua aset ter-link.
 - 2026-12-05 - **Commit + push ke `origin/main`**: 118 file (UI redesign kartu folder & dark mode, PWA + ikon STOQ, login terpusat + Google OAuth, impersonate tenant, UUID identifier, semua migrasi 000014–000018, audit keamanan/performansi, dokumentasi `.agents/context/*`). Diverifikasi sebelum commit: tidak ada secret (`.env`, `vendor/`, `writable/`, `build/` ter-ignore), tidak ada password/token nyata di `catatan.txt`, `phpunit` di container `stoq-app` → **34 tests, 255 assertions OK**. `catatan.txt` ikut di-commit (log mentah, atas permintaan alur kerja).
 - 2026-12-04 - **Produksi pulih & terverifikasi.** Akar tunggal: `.env` produksi memakai `database.default.hostname = db`. Setelah diganti `localhost` + kredensial hPanel: `bakekok.web.id` 200, `app.bakekok.web.id/login` 200, `bisa.bakekok.web.id/login` 200 (sebelumnya 500), `POST /login` dengan CSRF valid tidak lagi 500, `/auth/google` 302 ke Google. Dua diagnosis salah dicatat sebagai pelajaran (lihat `CATATAN.md` §6): (a) menuduh `ext-curl` padahal ada; (b) menganggap 303 dari CSRF filter sebagai bukti DB sehat.

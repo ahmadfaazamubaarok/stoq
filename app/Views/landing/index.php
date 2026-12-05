@@ -22,6 +22,7 @@
     <nav class="site-nav-links" aria-label="Navigasi utama">
         <a href="#beranda">Beranda</a>
         <a href="#usaha">Usaha</a>
+        <a href="#fitur">Fitur</a>
         <a href="#paket">Paket</a>
         <a href="#blog">Blog</a>
     </nav>
@@ -130,30 +131,73 @@
         </div>
     </section>
 
-    <!-- Dashboard Overview -->
-    <section id="dashboard" class="section section-dashboard">
-        <div class="landing-container dashboard-grid">
-            <div class="dashboard-copy">
-                <h2 class="section-title">
-                    <span class="hl">Dashboard</span><br>
-                    Overview
-                </h2>
-                <p class="section-sub">Halaman utama dashboard owner untuk melihat ringkasan data gudang.</p>
+    <!-- Fitur (scroll-pinned) -->
+    <section id="fitur" class="section-features">
+        <div class="features-track" id="featuresTrack">
+            <div class="features-sticky">
+                <div class="landing-container features-grid">
+                    <div class="features-copy">
+                        <div class="features-slides">
+                            <article class="feature-slide is-active">
+                                <h2 class="section-title">
+                                    <span class="hl">Dashboard</span><br>
+                                    Overview
+                                </h2>
+                                <p class="section-sub">Halaman utama dashboard owner untuk melihat ringkasan data gudang.</p>
+                            </article>
 
-                <div class="carousel-dots" aria-hidden="true">
-                    <span class="is-active"></span>
-                    <span></span>
-                    <span></span>
+                            <article class="feature-slide">
+                                <h2 class="section-title">
+                                    <span class="hl">Inventori</span> Stok
+                                </h2>
+                                <p class="section-sub">Melihat informasi stok dan gudang.</p>
+                            </article>
+
+                            <article class="feature-slide">
+                                <h2 class="section-title">
+                                    <span class="hl">Transaksi</span> Stok
+                                </h2>
+                                <p class="section-sub">Halaman transaksi stok keluar dan masuk barang.</p>
+                            </article>
+
+                            <article class="feature-slide">
+                                <h2 class="section-title">
+                                    <span class="hl">Admin</span> Gudang
+                                </h2>
+                                <p class="section-sub">Tugaskan admin khusus untuk mengelola gudang.</p>
+                            </article>
+                        </div>
+
+                        <div class="feature-dots" aria-label="Pilih fitur STOQ">
+                            <button type="button" class="feature-dot is-active" aria-label="Dashboard Overview" aria-current="true" data-feature="0"></button>
+                            <button type="button" class="feature-dot" aria-label="Inventori Stok" data-feature="1"></button>
+                            <button type="button" class="feature-dot" aria-label="Transaksi Stok" data-feature="2"></button>
+                            <button type="button" class="feature-dot" aria-label="Admin Gudang" data-feature="3"></button>
+                        </div>
+                    </div>
+
+                    <div class="features-stage">
+                        <img class="feature-blob" src="/assets/img/landing/feature-blob.svg" alt="" aria-hidden="true" width="1407" height="1275">
+                        <div class="features-phones">
+                            <picture>
+                                <source type="image/webp" srcset="/assets/img/landing/feature-dashboard.webp">
+                                <img class="feature-phone" src="/assets/img/landing/feature-dashboard.png" alt="Dashboard overview STOQ di ponsel" width="630" height="1284" data-rank="0" loading="lazy">
+                            </picture>
+                            <picture>
+                                <source type="image/webp" srcset="/assets/img/landing/feature-inventori.webp">
+                                <img class="feature-phone" src="/assets/img/landing/feature-inventori.png" alt="Informasi inventori stok dan gudang di ponsel" width="630" height="1279" data-rank="1" loading="lazy">
+                            </picture>
+                            <picture>
+                                <source type="image/webp" srcset="/assets/img/landing/feature-transaksi.webp">
+                                <img class="feature-phone" src="/assets/img/landing/feature-transaksi.png" alt="Riwayat transaksi stok keluar dan masuk barang di ponsel" width="630" height="1278" data-rank="2" loading="lazy">
+                            </picture>
+                            <picture>
+                                <source type="image/webp" srcset="/assets/img/landing/feature-admin.webp">
+                                <img class="feature-phone" src="/assets/img/landing/feature-admin.png" alt="Pengelolaan admin gudang di ponsel" width="630" height="1279" data-rank="3" loading="lazy">
+                            </picture>
+                        </div>
+                    </div>
                 </div>
-            </div>
-
-            <div class="dashboard-fan">
-                <picture>
-                    <source type="image/webp" srcset="/assets/img/landing/dashboard-fan.webp">
-                    <img src="/assets/img/landing/dashboard-fan.png"
-                         alt="Empat tampilan dashboard STOQ di ponsel: ringkasan owner, inventori stok, riwayat transaksi, dan pengelolaan admin gudang."
-                         width="1600" height="1428" loading="lazy">
-                </picture>
             </div>
         </div>
     </section>
@@ -298,7 +342,7 @@
                 <h3 class="footer-heading">Produk</h3>
                 <ul class="footer-links">
                     <li><a href="#usaha">Jenis Usaha</a></li>
-                    <li><a href="#dashboard">Dashboard</a></li>
+                    <li><a href="#fitur">Dashboard</a></li>
                     <li><a href="#paket">Paket Layanan</a></li>
                     <li><a href="#perangkat">Semua Perangkat</a></li>
                 </ul>
@@ -407,6 +451,78 @@
             closeModal();
         }
     });
+})();
+</script>
+
+<script>
+(function () {
+    var section = document.getElementById('fitur');
+    if (!section) return;
+
+    var track  = document.getElementById('featuresTrack');
+    var slides = Array.prototype.slice.call(section.querySelectorAll('.feature-slide'));
+    var dots   = Array.prototype.slice.call(section.querySelectorAll('.feature-dot'));
+    var phones = Array.prototype.slice.call(section.querySelectorAll('.feature-phone'));
+    var count  = slides.length;
+    var active = -1;
+    var ticking = false;
+
+    function setActive(index) {
+        if (index === active) return;
+        active = index;
+
+        slides.forEach(function (el, i) {
+            el.classList.toggle('is-active', i === index);
+        });
+
+        dots.forEach(function (el, i) {
+            var on = i === index;
+            el.classList.toggle('is-active', on);
+            if (on) {
+                el.setAttribute('aria-current', 'true');
+            } else {
+                el.removeAttribute('aria-current');
+            }
+        });
+
+        phones.forEach(function (el, i) {
+            el.setAttribute('data-rank', String((i - index + count) % count));
+        });
+    }
+
+    function progress() {
+        var rect = track.getBoundingClientRect();
+        var top = window.pageYOffset + rect.top;
+        var travel = track.offsetHeight - window.innerHeight;
+        if (travel <= 0) return 0;
+        return Math.max(0, Math.min(0.9999, (window.pageYOffset - top) / travel));
+    }
+
+    function update() {
+        ticking = false;
+        setActive(Math.min(count - 1, Math.floor(progress() * count)));
+    }
+
+    function onScroll() {
+        if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(update);
+        }
+    }
+
+    dots.forEach(function (dot) {
+        dot.addEventListener('click', function () {
+            var index = parseInt(dot.getAttribute('data-feature'), 10) || 0;
+            var top = window.pageYOffset + track.getBoundingClientRect().top;
+            var travel = track.offsetHeight - window.innerHeight;
+            var target = top + travel * ((index + 0.5) / count);
+            window.scrollTo({ top: target, behavior: 'smooth' });
+        });
+    });
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
 })();
 </script>
 
